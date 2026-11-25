@@ -117,7 +117,7 @@ Offline favourite edits reach Calendar only after they reach the server. An ICS 
 
 Edition configuration supplies palette tokens, logos/graphics, licensed font references, event accents, and category labels/icons. Keep light/dark and accessibility constraints in the app. Validate remote themes and keep a bundled safe default. Cache downloaded assets; a failed theme update must not make text unreadable. App icons, launch screens, native permissions and other bundled platform resources may still need a store release.
 
-**Confirmed: English at launch; other languages later.** Use Flutter localisation/ARB with typed messages and ICU plural/date support from day one. Test expansion and right-to-left layout with fixtures even though those are not launch languages. See [Flutter internationalisation](https://docs.flutter.dev/ui/internationalization).
+**English is the release default.** Flutter generates typed messages from the English ARB and draft Danish, Norwegian Bokmål, Swedish, and Finnish catalogues. Draft catalogues fall back to English for missing messages and stay out of the released locale list until reviewed. The generator reports missing keys to CI. Test expansion and right-to-left layout with fixtures even though those are not launch languages. [Flutter internationalisation](https://docs.flutter.dev/ui/internationalization).
 
 Separate three update paths:
 

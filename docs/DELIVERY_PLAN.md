@@ -22,19 +22,26 @@ If an upstream dependency slips, record the affected requirement and choose a co
 
 ## First setup backlog
 
-These tasks start after the planning review; no implementation has been performed yet.
+The Flutter preview is in `kp_sk_app/`. Follow its [setup and checks](../kp_sk_app/README.md) to run against bundled sample data. The foundation milestone remains open pending green native build runs and staging and production setup.
+
+| Area | Current implementation | Work remaining |
+| --- | --- | --- |
+| Programme and guide | Both event scopes, dated list, search, filters, session descriptors, basic venue info, and developer credits. | Organiser feed, room timetable, schedule updates, maps, and the full practical guide. |
+| Personal experience | On-device favourites and overlap warnings. | MyKP sign-in, booking and waitlists, synced favourites, private stay and orders, and optional contact sharing. |
+| Book and calendar | Book tab in the navigation. | EPUB reader, PDF export, versioned downloads, article links, and ongoing Google Calendar export. |
+| Release foundation | Theme colours, English app strings, four draft catalogues, locked dependencies, and GitHub quality and native preview build jobs. | Verify native builds in GitHub Actions, validate them on devices, finish edition and locale release support, and set up signing and store releases. |
 
 - [ ] Record the app's name, permanent Android application ID / iOS bundle ID, store-account owner, supported OS/device baseline, repository visibility, and code/content licences. Keep code licensing separate from book/brand permissions.
 - [ ] Confirm the Flutter/Dart version and native toolchains, including Android SDK/JDK and the selected Xcode version. Document exact setup and check commands.
-- [ ] Replace the inherited SDK-oriented `.gitignore` with an application-appropriate policy. Its current `*.lock` rule would hide the app's `pubspec.lock` and other reproducibility files. Track required dependency locks and platform build wrappers; continue excluding secrets, signing keys, and generated build output.
+- [x] Make the Flutter lockfile and Android Gradle wrapper available to Git. Continue excluding local SDK paths, signing keys, and generated build output.
 - [ ] Add short-lived branch/PR conventions, required CI checks, issue/PR templates, and dependency-update tooling. Keep the workflow usable for a solo maintainer: do not require an unavailable second reviewer for every PR.
 - [ ] Add `CONTRIBUTING.md`, a security contact/process, an example public configuration file, fixture data, and a small architecture-decision directory. Document local reset, migrations, code generation, and tests.
 - [ ] Keep secrets out of source and app binaries. Configure separate identities/credentials for staging and production. Test development without any real participant information.
 - [ ] Establish reproducible backend migration/deploy scripts once hosting is selected; create backup/restore and rollback instructions alongside the service.
 
-Local observation: the system Git invocation currently stops at the Xcode licence prompt. Mads needs to review and accept the installed Xcode licence before relying on that toolchain. Planning files can still be edited; no licence acceptance or machine configuration change was attempted.
-
 ## GitHub checks and automated publishing
+
+The current workflow runs formatting, strict analysis, tests with coverage, and independent Android debug APK and iOS simulator builds. It also generates and retains the missing-translation report. Signed store builds and deployment remain separate delivery milestones. [Workflow](../.github/workflows/flutter.yml).
 
 Proposed automation follows [Flutter continuous delivery](https://docs.flutter.dev/deployment/cd), with [fastlane for Play](https://docs.fastlane.tools/actions/upload_to_play_store/) and [App Store Connect](https://docs.fastlane.tools/actions/upload_to_app_store/).
 
@@ -78,7 +85,7 @@ Design follow-up: [Design direction](DESIGN_DIRECTION.md) records the proposed M
 | Backend provider | Prefer existing infrastructure; managed service only where needed. | Mads + technical contact decide after integration spike; compare costs and maintenance. |
 | Favourites authority | App persistence proposed; website favourites unknown. | Check if MyKP already stores favourites and reuse its authority if it does. |
 | Google consent / operations | Dedicated calendar and server worker proposed. | Prototype minimum scopes, required verification, disable semantics, and token lifecycle. |
-| Language scope | **English-only launch agreed.** | Choose later languages and human reviewers after launch scope is stable. |
+| Language scope | **English-only launch agreed.** Danish, Norwegian Bokmål, Swedish, and Finnish draft catalogues are ready for reviewed translations. | Choose reviewers, complete translations, and add a saved language selection when those languages are ready. |
 | Branding and editorial assets | Configurable yearly theme requested; rights/asset pack outstanding. | Organisers supply licensed fonts/graphics, category assets, maps, and editorial approval rules. |
 | App/store/data ownership | Mads / Not A Hero credits required; publishing and operational ownership undecided. | Agree store entity, support contact, domains, budget, retention/deletion, and next-year handover. |
 | Delivery capacity | One developer; availability not yet estimated. | Mads confirms time budget after discovery; protect release/review buffer. |
