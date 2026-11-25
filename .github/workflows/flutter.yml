@@ -80,7 +80,8 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
-          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platform-tools" "platforms;android-35" "platforms;android-36" \
             "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
       - name: Verify Gradle wrapper
         if: matrix.task == 'android'
