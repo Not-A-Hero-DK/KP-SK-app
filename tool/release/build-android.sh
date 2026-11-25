@@ -22,4 +22,8 @@ unset ANDROID_UPLOAD_KEYSTORE_B64
 
 flutter build appbundle --release --no-pub \
   --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
-keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab >/dev/null
+if ! jarsigner -J-Duser.language=en -verify build/app/outputs/bundle/release/app-release.aab |
+  grep -Fx 'jar verified.' >/dev/null; then
+  echo "The exported Android App Bundle could not be verified as signed." >&2
+  exit 1
+fi
