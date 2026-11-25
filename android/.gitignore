@@ -1,6 +1,7 @@
 /.gradle
 /captures/
 /local.properties
+/gradle/gradle-daemon-jvm.properties
 GeneratedPluginRegistrant.java
 .cxx/
 

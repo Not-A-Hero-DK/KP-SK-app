@@ -22,7 +22,7 @@ If an upstream dependency slips, record the affected requirement and choose a co
 
 ## First setup backlog
 
-The Flutter preview is in `kp_sk_app/`. Follow its [setup and checks](../kp_sk_app/README.md) to run against bundled sample data. The foundation milestone remains open pending green native build runs and staging and production setup.
+The Flutter preview lives at the repository root. Follow the [setup and checks](../README.md) to run against bundled sample data. Preview builds passed in GitHub Actions. Staging, production, and signed releases remain open.
 
 | Area | Current implementation | Work remaining |
 | --- | --- | --- |
