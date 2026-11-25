@@ -1,0 +1,122 @@
+name: Flutter checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flutter:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - task: checks
+            name: Format, analyse and test
+            runner: ubuntu-24.04
+          - task: android
+            name: Build Android debug APK
+            runner: ubuntu-24.04
+          - task: ios
+            name: Build iOS simulator app
+            runner: macos-26
+    defaults:
+      run:
+        shell: bash
+        working-directory: kp_sk_app
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: flutter/flutter
+          ref: refs/tags/3.50.1
+          path: .flutter-sdk
+          persist-credentials: false
+      - name: Configure Flutter 3.50.1
+        run: |
+          test "$(git -C "$GITHUB_WORKSPACE/.flutter-sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+          echo "$GITHUB_WORKSPACE/.flutter-sdk/bin" >> "$GITHUB_PATH"
+      - name: Restore locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Generate localisations
+        run: flutter gen-l10n
+      - name: Check formatting
+        if: matrix.task == 'checks'
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Analyse
+        if: matrix.task == 'checks'
+        run: flutter analyze --no-pub --fatal-warnings --fatal-infos
+      - name: Run tests with coverage
+        if: matrix.task == 'checks'
+        run: flutter test --no-pub --coverage
+      - name: Upload test coverage and missing translations
+        if: matrix.task == 'checks'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: flutter-reports
+          path: |
+            kp_sk_app/coverage/lcov.info
+            kp_sk_app/.dart_tool/untranslated_messages.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+      - name: Configure Android build tools
+        if: matrix.task == 'android'
+        run: |
+          export JAVA_HOME=${JAVA_HOME_17_X64:?JDK 17 is required}
+          export PATH="$JAVA_HOME/bin:$PATH"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-36" \
+            "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+      - name: Verify Gradle wrapper
+        if: matrix.task == 'android'
+        run: |
+          printf '%s  %s\n' \
+            497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7 \
+            android/gradle/wrapper/gradle-wrapper.jar | sha256sum --check
+      - name: Build Android APK
+        if: matrix.task == 'android'
+        run: flutter build apk --debug --no-pub
+      - name: Upload Android APK
+        if: matrix.task == 'android'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: android-debug
+          path: kp_sk_app/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Configure Xcode 26.6
+        if: matrix.task == 'ios'
+        run: |
+          xcode_path=/Applications/Xcode_26.6.app/Contents/Developer
+          test -d "$xcode_path"
+          DEVELOPER_DIR="$xcode_path" xcodebuild -version
+          echo "DEVELOPER_DIR=$xcode_path" >> "$GITHUB_ENV"
+      - name: Build iOS simulator app
+        if: matrix.task == 'ios'
+        run: flutter build ios --simulator --debug --no-codesign --no-pub
+      - name: Archive iOS simulator app
+        if: matrix.task == 'ios'
+        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app build/ios/ios-simulator.zip
+      - name: Upload iOS simulator app
+        if: matrix.task == 'ios'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ios-simulator
+          path: kp_sk_app/build/ios/ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 14

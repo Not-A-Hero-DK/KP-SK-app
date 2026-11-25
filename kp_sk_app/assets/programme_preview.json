@@ -1,0 +1,80 @@
+[
+  {
+    "id": "week-hello",
+    "event": "aWeek",
+    "title": "Meet the Copenhagen larp community",
+    "format": "conversation",
+    "area": "recreational",
+    "start": "2027-02-26T17:00:00+01:00",
+    "end": "2027-02-26T18:00:00+01:00",
+    "room": "Valby Kulturhus",
+    "description": "An informal welcome with space for first-time participants and returning friends.",
+    "complexity": 1,
+    "interaction": 3
+  },
+  {
+    "id": "week-education",
+    "event": "aWeek",
+    "title": "Play as a way to learn",
+    "format": "workshop",
+    "area": "research",
+    "start": "2027-03-01T14:00:00+01:00",
+    "end": "2027-03-01T15:30:00+01:00",
+    "room": "Copenhagen · Studio",
+    "description": "Try a short exercise and discuss how role-play can work in a classroom.",
+    "complexity": 2,
+    "interaction": 4
+  },
+  {
+    "id": "kp-hope",
+    "event": "knudepunkt",
+    "title": "Designing hopeful worlds",
+    "format": "presentation",
+    "area": "engineering",
+    "start": "2027-03-04T10:00:00+01:00",
+    "end": "2027-03-04T11:00:00+01:00",
+    "room": "Room A",
+    "description": "Three design choices that help players imagine a better future together.",
+    "complexity": 2,
+    "interaction": 1
+  },
+  {
+    "id": "kp-newcomers",
+    "event": "knudepunkt",
+    "title": "Making space for newcomers",
+    "format": "workshop",
+    "area": "recreational",
+    "start": "2027-03-04T10:00:00+01:00",
+    "end": "2027-03-04T11:30:00+01:00",
+    "room": "Room B",
+    "description": "Share what made your first event welcoming and develop one idea you can bring home.",
+    "complexity": 1,
+    "interaction": 4
+  },
+  {
+    "id": "kp-radio",
+    "event": "knudepunkt",
+    "title": "The last radio on board",
+    "format": "larp",
+    "area": "engineering",
+    "start": "2027-03-05T13:00:00+01:00",
+    "end": "2027-03-05T15:00:00+01:00",
+    "room": "Studio",
+    "description": "Play a small crew deciding which messages to send when their transmitter has one hour left.",
+    "complexity": 2,
+    "interaction": 5
+  },
+  {
+    "id": "kp-panel",
+    "event": "knudepunkt",
+    "title": "What should the next thirty years look like?",
+    "format": "panel",
+    "area": "navigation",
+    "start": "2027-03-06T15:00:00+01:00",
+    "end": "2027-03-06T16:00:00+01:00",
+    "room": "Room A",
+    "description": "A discussion about what future organisers and players need from the Nordic larp community.",
+    "complexity": 2,
+    "interaction": 2
+  }
+]
