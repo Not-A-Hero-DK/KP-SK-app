@@ -8,6 +8,11 @@ umask 077
 : "${IOS_DISTRIBUTION_P12_PASSWORD:?Configure the iOS distribution certificate password}"
 : "${IOS_APP_STORE_PROFILE_B64:?Configure the App Store provisioning profile}"
 
+case "${IOS_USES_NON_EXEMPT_ENCRYPTION:-}" in
+  true|false) ;;
+  *) echo "Set IOS_USES_NON_EXEMPT_ENCRYPTION to true or false for App Store export compliance." >&2; exit 1 ;;
+esac
+
 signing_dir=$(mktemp -d "$RUNNER_TEMP/ios-signing.XXXXXX")
 keychain="$signing_dir/release.keychain-db"
 installed_profile=""
@@ -43,6 +48,8 @@ cp "$signing_dir/app.mobileprovision" "$installed_profile"
 export IOS_PROFILE_NAME
 IOS_PROFILE_NAME=$(cat "$signing_dir/profile-name")
 fastlane ios configure_signing
+plutil -replace ITSAppUsesNonExemptEncryption -bool "$IOS_USES_NON_EXEMPT_ENCRYPTION" \
+  ios/Runner/Info.plist
 flutter build ipa --release --no-pub \
   --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD" \
   --export-options-plist="$signing_dir/ExportOptions.plist"

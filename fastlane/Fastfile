@@ -55,8 +55,7 @@ platform :ios do
       upload_to_app_store(
         api_key: key, ipa: ipa, app_identifier: identifier,
         app_version: ENV.fetch("RELEASE_VERSION"),
-        build_number: ENV.fetch("RELEASE_BUILD"),
-        skip_metadata: true, skip_screenshots: true,
+        skip_screenshots: true,
         submit_for_review: true, automatic_release: true,
         run_precheck_before_submit: false, force: true
       )

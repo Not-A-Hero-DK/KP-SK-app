@@ -38,7 +38,10 @@ stable marketing version for each new App Store release.
    [Apple API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api).
 4. In GitHub **Settings → Secrets and variables → Actions → Variables**, set
    `PLAY_PACKAGE_NAME`, `IOS_BUNDLE_ID`, and `IOS_TEAM_ID`. Use the IDs from
-   the stores and the Apple Developer team.
+   the stores and the Apple Developer team. Set
+   `IOS_USES_NON_EXEMPT_ENCRYPTION` to `true` or `false` after determining
+   the app's export compliance. Complete any corresponding documentation in
+   App Store Connect. [Apple export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance/).
 5. In GitHub **Settings → Environments**, create the four environments below
    and add each Actions secret to its environment. Configure deployment tag
    rules for `v*` where available. Private repositories need a GitHub plan
@@ -72,11 +75,12 @@ path outside the checkout. Debug builds continue using the standard debug key.
 
 1. Update the `version:` field in `pubspec.yaml` on a PR and merge it to
    `main`. Confirm the checks and native preview builds are green.
-2. In GitHub **Releases**, create a release with the matching tag at that
-   commit. Tick **Set as a pre-release** for a beta tag. Publish the release
-   when ready to send the builds. For a beta, configure internal testers in
-   the two stores and install both builds on test devices before deciding to
-   publish a stable release.
+2. Have the store listing, release notes and review information ready for a
+   stable release. In GitHub **Releases**, create a release with the matching
+   tag at that commit. Tick **Set as a pre-release** for a beta tag. Publish
+   the release when ready to send the builds. For a beta, configure internal
+   testers in both stores and install the builds on test devices before
+   publishing a stable release.
 3. Check the **Mobile store release** Actions run and verify the result in
    each store. For stable releases, Apple publishes after approval. Google
    follows Play review and the account's publishing settings.
