@@ -22,14 +22,14 @@ If an upstream dependency slips, record the affected requirement and choose a co
 
 ## First setup backlog
 
-The Flutter preview lives at the repository root. Follow the [setup and checks](../README.md) to run against bundled sample data. Preview builds passed in GitHub Actions. Staging, production, and signed releases remain open.
+The Flutter preview lives at the repository root. Follow the [setup and checks](../README.md) to run against bundled sample data. Preview builds passed in GitHub Actions. Store signing setup and the first end-to-end beta release remain open.
 
 | Area | Current implementation | Work remaining |
 | --- | --- | --- |
 | Programme and guide | Both event scopes, dated list, search, filters, session descriptors, basic venue info, and developer credits. | Organiser feed, room timetable, schedule updates, maps, and the full practical guide. |
 | Personal experience | On-device favourites and overlap warnings. | MyKP sign-in, booking and waitlists, synced favourites, private stay and orders, and optional contact sharing. |
 | Book and calendar | Book tab in the navigation. | EPUB reader, PDF export, versioned downloads, article links, and ongoing Google Calendar export. |
-| Release foundation | Theme colours, English app strings, four draft catalogues, locked dependencies, and GitHub quality and native preview build jobs. | Verify native builds in GitHub Actions, validate them on devices, finish edition and locale release support, and set up signing and store releases. |
+| Release foundation | Theme colours, English app strings, four draft catalogues, locked dependencies, GitHub quality and native preview build jobs, and store release automation. | Finish edition and locale release support, provision store signing and publishing credentials, and verify signed beta builds on devices. |
 
 - [ ] Record the app's name, permanent Android application ID / iOS bundle ID, store-account owner, supported OS/device baseline, repository visibility, and code/content licences. Keep code licensing separate from book/brand permissions.
 - [ ] Confirm the Flutter/Dart version and native toolchains, including Android SDK/JDK and the selected Xcode version. Document exact setup and check commands.
@@ -41,22 +41,20 @@ The Flutter preview lives at the repository root. Follow the [setup and checks](
 
 ## GitHub checks and automated publishing
 
-The current workflow runs formatting, strict analysis, tests with coverage, and independent Android debug APK and iOS simulator builds. It also generates and retains the missing-translation report. Signed store builds and deployment remain separate delivery milestones. [Workflow](../.github/workflows/flutter.yml).
-
-Proposed automation follows [Flutter continuous delivery](https://docs.flutter.dev/deployment/cd), with [fastlane for Play](https://docs.fastlane.tools/actions/upload_to_play_store/) and [App Store Connect](https://docs.fastlane.tools/actions/upload_to_app_store/).
+The PR workflow runs formatting, strict analysis, tests with coverage, and independent Android debug APK and iOS simulator builds. It also retains the missing-translation report. Publishing a versioned GitHub Release rechecks the tagged commit and builds both signed binaries before uploading either one. [CI workflow](../.github/workflows/flutter.yml) · [Store release runbook](STORE_RELEASES.md).
 
 | Trigger | Work performed | Result |
 | --- | --- | --- |
-| Pull request | Locked dependency restore, generated-file consistency, formatting, analysis/lints, unit/widget tests, contract/schema checks, and Android plus iOS simulator build checks. | Required green checks before merge. No production credentials exposed. |
-| Trusted main branch | Integration suite against fixtures/staging; backend tests/migrations if present; optional internal beta build/upload. | Continuously usable staging application. |
-| Versioned release tag / explicit release workflow | Recheck the release commit, build/sign Android AAB and iOS IPA on suitable runners, upload to Play/App Store Connect, publish release notes and symbols. | Automatic build and upload; beta distribution and configured store submission/rollout. |
+| Pull request or push to main | Locked dependency restore, localisation generation, formatting, analysis, tests, and independent Android and iOS simulator builds. | Coverage, translation report, and preview artifacts. |
+| Published GitHub prerelease | Check tag and version, re-run Flutter checks, and sign both store builds. | Play Internal Testing and TestFlight. |
+| Published stable GitHub Release | Same verification and signed build steps, followed by production submission. | Play production and App Store review. |
 | Approved content publication | Validate IDs, times, references, book anchors, assets, translation placeholders, and schema compatibility; upload immutable objects, then promote manifest. | Remote content release without an app binary release; previous manifest available for rollback. |
 
 Baseline Flutter checks will include `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, and `flutter test --coverage`; add applicable generator/localisation and backend checks when tooling is selected. Choose useful coverage goals for sync/identity/book/calendar logic rather than a project-wide percentage that encourages trivial tests.
 
 Use Linux runners for routine Dart/Android work and macOS for Xcode/iOS tasks. Pin SDKs and action revisions; keep workflow permissions minimal, release secrets restricted to trusted release jobs, and ephemeral signing material cleaned up. Use OIDC for cloud access where supported; credentials requiring secret storage stay scoped and rotatable. See [GitHub secure-use guidance](https://docs.github.com/en/actions/reference/security/secure-use).
 
-Account enrolment, app records, signing, initial platform/API setup, store metadata, privacy disclosures, and any required testing/review happen before full automation is possible. Choose the production-release trigger with Mads; automation should remove repetitive work. Store review remains external and cannot be bypassed by CI. Keep staged rollout and crash monitoring, and retain the ability to halt rollout; content rollback and binary recovery are different procedures.
+Account enrolment, app records, signing, initial API setup, store metadata, privacy disclosures, and any required testing come before the first automated submission. Store review remains with each provider. Rehearse beta delivery and recovery before using the production trigger.
 
 ## Verification that matters
 

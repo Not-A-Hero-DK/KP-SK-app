@@ -1,8 +1,17 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val uploadKeyFile = rootProject.file("key.properties")
+val uploadKey = Properties()
+if (uploadKeyFile.isFile) {
+    uploadKeyFile.inputStream().use { uploadKey.load(it) }
+}
+val ciUploadKey = providers.environmentVariable("KP_ANDROID_KEYSTORE").orNull
 
 android {
     namespace = "com.example.kp_sk_app"
@@ -15,8 +24,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.kp_sk_app"
+        applicationId = providers.environmentVariable("KP_ANDROID_APPLICATION_ID")
+            .getOrElse("com.example.kp_sk_app")
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -29,11 +38,22 @@ android {
         versionName = flutter.versionName
     }
 
-    buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+    if (ciUploadKey != null || uploadKeyFile.isFile) {
+        val uploadSigning = signingConfigs.create("upload") {
+            if (ciUploadKey != null) {
+                storeFile = rootProject.file(ciUploadKey)
+                storePassword = providers.environmentVariable("ANDROID_UPLOAD_STORE_PASSWORD").get()
+                keyAlias = providers.environmentVariable("ANDROID_UPLOAD_KEY_ALIAS").get()
+                keyPassword = providers.environmentVariable("ANDROID_UPLOAD_KEY_PASSWORD").get()
+            } else {
+                storeFile = rootProject.file(uploadKey.getProperty("storeFile"))
+                storePassword = uploadKey.getProperty("storePassword")
+                keyAlias = uploadKey.getProperty("keyAlias")
+                keyPassword = uploadKey.getProperty("keyPassword")
+            }
+        }
+        buildTypes.named("release") {
+            signingConfig = uploadSigning
         }
     }
 }
