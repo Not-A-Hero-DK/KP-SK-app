@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kp_sk_app/features/programme/programme.dart';
+import 'package:kp_sk_app/features/programme/saved_activities_store_io.dart';
 
 void main() {
   test('persists additions and removals across store instances', () async {

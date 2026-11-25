@@ -24,6 +24,9 @@ Use `flutter devices` to list targets. Opening the app and selecting **Browse
 programme** lets you filter either event and save overlapping activities to
 exercise **My schedule**.
 
+Run `flutter run -d chrome` for the browser preview. It stores favourites in
+the current browser profile. The preview is also built and tested in CI.
+
 ## Checks
 
 ```sh

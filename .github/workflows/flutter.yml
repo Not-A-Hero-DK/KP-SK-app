@@ -59,6 +59,9 @@ jobs:
           - platform: ios
             name: Build iOS simulator app
             runner: macos-26
+          - platform: web
+            name: Build and test browser preview
+            runner: ubuntu-24.04
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -66,6 +69,12 @@ jobs:
       - uses: ./.github/actions/setup-flutter
         with:
           platform: ${{ matrix.platform }}
+      - name: Test browser storage
+        if: matrix.platform == 'web'
+        run: flutter test --no-pub --platform chrome test/browser
+      - name: Build web preview
+        if: matrix.platform == 'web'
+        run: flutter build web --no-pub
       - name: Build Android APK
         if: matrix.platform == 'android'
         run: flutter build apk --debug --no-pub
