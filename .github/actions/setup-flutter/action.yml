@@ -1,0 +1,44 @@
+name: Set up Flutter
+description: Install the pinned Flutter SDK and the native tools for this build.
+inputs:
+  platform:
+    description: Native tooling to set up (none, android, or ios)
+    default: none
+runs:
+  using: composite
+  steps:
+    - name: Install Flutter 3.50.1
+      shell: bash
+      run: |
+        sdk="$RUNNER_TEMP/flutter-3.50.1"
+        git init --quiet "$sdk"
+        git -C "$sdk" fetch --quiet --depth=1 https://github.com/flutter/flutter.git \
+          refs/tags/3.50.1:refs/tags/3.50.1
+        git -C "$sdk" checkout --quiet --detach refs/tags/3.50.1
+        test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+        echo "$sdk/bin" >> "$GITHUB_PATH"
+    - name: Configure Android build tools
+      if: inputs.platform == 'android'
+      shell: bash
+      run: |
+        export JAVA_HOME=${JAVA_HOME_17_X64:?JDK 17 is required}
+        export PATH="$JAVA_HOME/bin:$PATH"
+        echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+        echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+          "platform-tools" "platforms;android-35" "platforms;android-36" \
+          "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.22.1"
+        printf '%s  %s\n' \
+          497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7 \
+          android/gradle/wrapper/gradle-wrapper.jar | sha256sum --check
+    - name: Configure Xcode 26.6
+      if: inputs.platform == 'ios'
+      shell: bash
+      run: |
+        xcode_path=/Applications/Xcode_26.6.app/Contents/Developer
+        test -d "$xcode_path"
+        DEVELOPER_DIR="$xcode_path" xcodebuild -version
+        echo "DEVELOPER_DIR=$xcode_path" >> "$GITHUB_ENV"
+    - name: Restore locked dependencies
+      shell: bash
+      run: flutter pub get --enforce-lockfile

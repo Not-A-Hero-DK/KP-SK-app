@@ -1,15 +1,79 @@
-# KP-SK-app
+# KP / SK app
 
-A Flutter app project for Knutepunkt / Knudepunkt / Solmukohta, starting with Knudepunkt 2027 and A Week in Copenhagen.
+The Flutter app ships a bundled preview programme so development works without
+organiser accounts, private credentials, or a running backend. The programme
+marks the bundled activities as examples. Favourites are stored on the device.
 
-Developed by **Mads Heimdal Thy** and **Not A Hero**.
+Developed by **Mads Heimdal Thy** and **Not A Hero**. See the
+[project plan](docs/PROJECT_PLAN.md), [design direction](docs/DESIGN_DIRECTION.md),
+[technical design](docs/TECHNICAL_DESIGN.md), and [delivery plan](docs/DELIVERY_PLAN.md).
 
-The first Flutter preview lives in [kp_sk_app](kp_sk_app/README.md). It includes programme browsing for both events, on-device favourites with overlap warnings, basic event information, and the KP/SK navigation. The programme uses sample activities. MyKP, the live programme, book delivery, and calendar sync remain integration milestones.
+## Run locally
 
-- [Project plan](docs/PROJECT_PLAN.md): product scope, participant experience, and release requirements. Start here.
-- [Technical design](docs/TECHNICAL_DESIGN.md): Flutter structure, offline data, book updates, identity, calendar sync, translations, and hosting choices.
-- [Design direction](docs/DESIGN_DIRECTION.md): researched inspiration, visual identity, navigation, and proposed private stay/order and contact-sharing features.
-- [Delivery plan](docs/DELIVERY_PLAN.md): milestones, contributor setup, GitHub automation, validation, risks, and decisions to resolve.
-- [Research and sources](docs/RESEARCH.md): event website findings and official technical references, checked on 20 October 2026.
+Install [Flutter 3.50.1](https://github.com/flutter/flutter/releases/tag/3.50.1)
+and use `flutter doctor` to check your Android SDK or Xcode setup. Run these
+commands from this directory.
 
-See the [Flutter setup instructions](kp_sk_app/README.md) to run the preview and reproduce the checks used by GitHub Actions.
+```sh
+flutter pub get --enforce-lockfile
+flutter run
+```
+
+Select an Android emulator/device or an iOS simulator/device when prompted.
+Use `flutter devices` to list targets. Opening the app and selecting **Browse
+programme** lets you filter either event and save overlapping activities to
+exercise **My schedule**.
+
+## Checks
+
+```sh
+flutter gen-l10n
+dart format --output=none --set-exit-if-changed .
+flutter analyze --no-pub --fatal-warnings --fatal-infos
+flutter test --no-pub --coverage
+```
+
+The **Flutter checks** workflow runs on pull requests, pushes to `main`, and
+manual runs. The checks, Android build, and iOS build report independently.
+Successful runs provide an Android debug APK, an iOS simulator app, test
+coverage, and the untranslated-message report in the Actions run's artifacts.
+
+Run these commands locally after restoring dependencies to reproduce the builds.
+
+```sh
+flutter build apk --debug --no-pub
+flutter build ios --simulator --debug --no-codesign --no-pub
+```
+
+Android CI uses JDK 17, Android SDK platforms 35 and 36, build tools 36.0.0,
+NDK 28.2.13676358, and CMake 3.22.1. iOS CI uses Xcode 26.6 on macOS.
+Keep `pubspec.lock` with dependency changes. When updating Gradle, update the
+wrapper and both checksums together. The workflow builds preview artifacts.
+Signed store releases need a separate workflow and signing setup.
+
+## App translations
+
+| Language | Catalogue | Availability |
+| --- | --- | --- |
+| English | `lib/l10n/app_en.arb` | Active and the default |
+| Danish | `lib/l10n/app_da.arb` | Draft catalogue |
+| Norwegian Bokmål | `lib/l10n/app_nb.arb` | Draft catalogue |
+| Swedish | `lib/l10n/app_sv.arb` | Draft catalogue |
+| Finnish | `lib/l10n/app_fi.arb` | Draft catalogue |
+
+Put UI labels, actions, accessibility text, and error messages in the English
+ARB, then translate the same keys in the relevant draft catalogues. Preserve
+named placeholders such as `{title}` and `{rating}`. Leave missing keys out of
+the draft so Flutter uses the English text and reports the missing key in
+`.dart_tool/untranslated_messages.json`. Run `flutter gen-l10n` after edits.
+Edit the ARBs directly. Flutter recreates the generated Dart files.
+
+Draft languages stay off in the UI until their translations are reviewed. To
+release one, include it in `_releasedLocales` in `lib/app/conference_app.dart`,
+add a saved language selection with English as its default, and declare the
+released language in the iOS bundle. Adjust fallback tests to use keys that
+are deliberately missing from the tested draft.
+
+Programme titles and descriptions are content fields. The current preview
+reads them from `assets/programme_preview.json`. Translations for live
+programme and other organiser content will come through the content feed.
