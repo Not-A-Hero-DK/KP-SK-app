@@ -47,6 +47,13 @@ migrate_working_dir/
 /.bundle/
 /vendor/bundle/
 
+# Local platform and fastlane release output
+*.aab
+*.apk
+*.ipa
+/fastlane/report.xml
+/fastlane/Preview.html
+
 # Symbolication related
 app.*.symbols
 

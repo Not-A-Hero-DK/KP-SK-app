@@ -51,8 +51,15 @@ flutter build ios --simulator --debug --no-codesign --no-pub
 Android CI uses JDK 17, Android SDK platforms 35 and 36, build tools 36.0.0,
 NDK 28.2.13676358, and CMake 3.22.1. iOS CI uses Xcode 26.6 on macOS.
 Keep `pubspec.lock` with dependency changes. When updating Gradle, update the
-wrapper and both checksums together. The workflow builds preview artifacts.
-Signed store releases need a separate workflow and signing setup.
+wrapper and both checksums together.
+
+## Store releases
+
+After the one-time store and signing setup, merge the version bump to `main`
+and publish a GitHub Release. Prereleases go to Play Internal Testing and
+TestFlight. Stable releases go to Play production and to Apple for review.
+See the [store release runbook](docs/STORE_RELEASES.md) for credentials,
+version examples, and recovery steps.
 
 ## App translations
 

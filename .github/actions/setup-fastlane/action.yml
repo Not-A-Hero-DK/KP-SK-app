@@ -1,0 +1,12 @@
+name: Set up fastlane
+description: Install the store deployment tool.
+runs:
+  using: composite
+  steps:
+    - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+      with:
+        ruby-version: '3.3.13'
+    - shell: bash
+      run: |
+        gem install fastlane --version 2.242.0 --no-document --user-install
+        echo "$(ruby -r rubygems -e 'puts Gem.user_dir')/bin" >> "$GITHUB_PATH"
