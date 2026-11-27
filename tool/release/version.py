@@ -1,4 +1,4 @@
-"""Validate the GitHub tag against the Flutter version and emit store build inputs."""
+"""Validate the Flutter version and emit store build inputs."""
 
 import argparse
 import os
@@ -17,25 +17,31 @@ def release_info(pubspec, tag, prerelease):
 
     version, beta, build = match.groups()
     expected_tag = f"v{version}{beta or ''}"
-    if tag != expected_tag:
+    if tag is not None and tag != expected_tag:
         raise ValueError(f"The release tag must match {expected_tag}.")
-    if prerelease != bool(beta):
-        raise ValueError("Mark a -beta.N tag as a GitHub prerelease.")
+    if tag is not None and prerelease != bool(beta):
+        raise ValueError("Set the GitHub prerelease flag only for a -beta.N tag.")
     if int(build) > 2_100_000_000:
         raise ValueError("The build number exceeds Google Play's version code limit.")
-    return {
-        "version": version,
-        "build": build,
-        "channel": "beta" if prerelease else "production",
-    }
+    if tag is None:
+        # Reserve the first build number for the manual Play Console upload.
+        return {"version": version, "build": "1", "channel": "build-only"}
+    channel = "beta" if beta else "production"
+    return {"version": version, "build": build, "channel": channel}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", required=True)
-    parser.add_argument("--prerelease", choices=["true", "false"], required=True)
+    parser.add_argument("--tag")
+    parser.add_argument("--prerelease", choices=["true", "false"])
+    parser.add_argument("--build-only", action="store_true")
     parser.add_argument("--pubspec", type=Path, default=Path("pubspec.yaml"))
     args = parser.parse_args()
+    if args.build_only:
+        if args.tag is not None or args.prerelease is not None:
+            parser.error("--build-only cannot be combined with release metadata.")
+    elif not args.tag or args.prerelease is None:
+        parser.error("A release requires --tag and --prerelease.")
     try:
         info = release_info(args.pubspec.read_text(), args.tag, args.prerelease == "true")
     except ValueError as error:

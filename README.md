@@ -56,10 +56,12 @@ wrapper and both checksums together.
 ## Store releases
 
 After the one-time store and signing setup, merge the version bump to `main`
-and publish a GitHub Release. Prereleases go to Play Internal Testing and
-TestFlight. Stable releases go to Play production and to Apple for review.
-See the [store release runbook](docs/STORE_RELEASES.md) for credentials,
-version examples, and recovery steps.
+and publish a GitHub Release. Prereleases go to Play Internal Testing and to
+the configured TestFlight groups when iOS distribution is enabled. Stable
+releases stage builds in the enabled stores for you to submit for review.
+The manual **Mobile store release** run builds the first signed Android
+bundle for manual upload to Play Console.
+See the [store release runbook](docs/STORE_RELEASES.md) for setup and recovery.
 
 ## App translations
 
