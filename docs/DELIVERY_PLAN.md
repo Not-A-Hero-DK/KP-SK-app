@@ -41,13 +41,14 @@ The Flutter preview lives at the repository root. Follow the [setup and checks](
 
 ## GitHub checks and automated publishing
 
-The PR workflow runs formatting, strict analysis, tests with coverage, and independent Android debug APK and iOS simulator builds. It also retains the missing-translation report. Publishing a versioned GitHub Release rechecks the tagged commit and builds both signed binaries before uploading either one. [CI workflow](../.github/workflows/flutter.yml) · [Store release runbook](STORE_RELEASES.md).
+The PR workflow runs formatting, strict analysis, tests with coverage, and independent Android, iOS and browser preview builds. It also retains the missing-translation report. Publishing a versioned GitHub Release rechecks the tagged commit. Each enabled store upload waits for its signed binary. [CI workflow](../.github/workflows/flutter.yml) · [Store release runbook](STORE_RELEASES.md).
 
 | Trigger | Work performed | Result |
 | --- | --- | --- |
 | Pull request or push to main | Locked dependency restore, localisation generation, formatting, analysis, tests, and independent Android and iOS simulator builds. | Coverage, translation report, and preview artifacts. |
-| Published GitHub prerelease | Check tag and version, re-run Flutter checks, and sign both store builds. | Play Internal Testing and TestFlight. |
-| Published stable GitHub Release | Same verification and signed build steps, followed by production submission. | Play production and App Store review. |
+| Manual workflow run from main | Sign Android build 1 for initial Play Console setup. | Downloadable Android App Bundle. |
+| Published GitHub prerelease | Check tag and version, re-run Flutter checks, and build for the enabled stores. | Play Internal Testing and configured TestFlight groups when enabled. |
+| Published stable GitHub Release | Verify the tag, sign and upload for the enabled stores. | Production drafts ready for review in the store consoles. |
 | Approved content publication | Validate IDs, times, references, book anchors, assets, translation placeholders, and schema compatibility; upload immutable objects, then promote manifest. | Remote content release without an app binary release; previous manifest available for rollback. |
 
 Baseline Flutter checks will include `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, and `flutter test --coverage`; add applicable generator/localisation and backend checks when tooling is selected. Choose useful coverage goals for sync/identity/book/calendar logic rather than a project-wide percentage that encourages trivial tests.

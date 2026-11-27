@@ -3,6 +3,7 @@ name: Mobile store release
 on:
   release:
     types: [published]
+  workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/mobile-release.yml
@@ -19,8 +20,8 @@ env:
   FASTLANE_OPT_OUT_USAGE: 'true'
 
 concurrency:
-  group: ${{ github.event_name == 'release' && 'mobile-store-release' || github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && github.ref || 'mobile-store-release' }}
+  queue: max
 
 jobs:
   validate:
@@ -41,8 +42,8 @@ jobs:
       - run: fastlane lanes
 
   prepare:
-    name: Verify release tag and version
-    if: github.event_name == 'release'
+    name: Verify release source and version
+    if: github.event_name != 'pull_request'
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -56,16 +57,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Require a release commit from main
-        run: git merge-base --is-ancestor HEAD refs/remotes/origin/main
-      - name: Validate pubspec version and select release channel
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo 'Run the Play bootstrap build from main.' >&2
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+      - name: Validate pubspec version and select destination
         id: version
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
-        run: python3 tool/release/version.py --tag "$RELEASE_TAG" --prerelease "$PRERELEASE"
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            python3 tool/release/version.py --build-only
+          else
+            python3 tool/release/version.py --tag "$RELEASE_TAG" --prerelease "$PRERELEASE"
+          fi
 
   quality:
-    name: Verify tagged Flutter source
+    name: Verify Flutter release source
     needs: prepare
     uses: ./.github/workflows/flutter.yml
     with:
@@ -100,9 +111,17 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
+      - name: Show Play bootstrap instructions
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
+        run: |
+          printf 'Download **android-store-bundle** and upload build **%s** through Play Console → Internal testing.\n' \
+            "$RELEASE_BUILD" >> "$GITHUB_STEP_SUMMARY"
 
   build-ios:
     name: Build signed iOS IPA
+    if: github.event_name == 'release' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
     needs: [prepare, quality]
     runs-on: macos-26
     environment: ios-signing
@@ -134,8 +153,9 @@ jobs:
           retention-days: 14
 
   publish-android:
-    name: Upload to Google Play
-    needs: [prepare, build-android, build-ios]
+    name: ${{ needs.prepare.outputs.channel == 'beta' && 'Distribute to Play internal testers' || 'Stage Google Play production draft' }}
+    if: github.event_name == 'release'
+    needs: [prepare, build-android]
     runs-on: ubuntu-24.04
     environment: google-play
     timeout-minutes: 25
@@ -157,8 +177,9 @@ jobs:
         run: fastlane android publish
 
   publish-ios:
-    name: Upload to App Store Connect
-    needs: [prepare, build-android, build-ios]
+    name: ${{ needs.prepare.outputs.channel == 'beta' && 'Upload to TestFlight' || 'Stage App Store build' }}
+    if: github.event_name == 'release'
+    needs: [prepare, build-ios]
     runs-on: macos-26
     environment: app-store
     timeout-minutes: 45
@@ -177,7 +198,9 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
+          IOS_TESTFLIGHT_GROUPS: ${{ vars.IOS_TESTFLIGHT_GROUPS }}
           RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
           RELEASE_IPA: ${{ github.workspace }}/store-artifacts/app.ipa
         run: fastlane ios publish

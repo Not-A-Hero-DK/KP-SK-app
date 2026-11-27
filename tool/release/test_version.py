@@ -4,6 +4,12 @@ from version import release_info
 
 
 class ReleaseVersionTest(unittest.TestCase):
+    def test_bootstrap_uses_the_pubspec_without_a_github_release(self):
+        self.assertEqual(
+            release_info("version: 1.2.3-beta.2+46\n", None, False),
+            {"version": "1.2.3", "build": "1", "channel": "build-only"},
+        )
+
     def test_stable_and_prerelease_use_store_compatible_versions(self):
         self.assertEqual(
             release_info("version: 1.2.3+45\n", "v1.2.3", False),
