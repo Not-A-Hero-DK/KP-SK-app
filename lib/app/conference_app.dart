@@ -1,10 +1,6 @@
 import 'dart:async';
 
-import 'package:cupertino_ui/cupertino_ui.dart'
-    show CupertinoLocalizations, GlobalCupertinoLocalizations;
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart'
-    show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/my_kp_screen.dart';
@@ -18,8 +14,8 @@ import '../features/settings/settings_screen.dart';
 import '../features/today/today_screen.dart';
 import '../features/venue/venue_maps_screen.dart';
 import '../features/info/information_screen.dart';
+import '../l10n/conference_localizations.dart';
 import '../l10n/generated/app_localizations.dart';
-import '../l10n/nynorsk.dart';
 import 'conference_upgrade_alert.dart';
 import 'edition.dart';
 import 'startup_splash.dart';
@@ -245,21 +241,7 @@ class _ConferenceAppState extends State<ConferenceApp> {
         colourBlind: _preferences.value.colourBlind,
       ),
       themeMode: _preferences.value.themeMode,
-      localizationsDelegates: const [
-        AppLocalizations.delegate,
-        NynorskControlFallback<MaterialLocalizations>(
-          GlobalMaterialLocalizations.delegate,
-        ),
-        NynorskControlFallback<CupertinoLocalizations>(
-          GlobalCupertinoLocalizations.delegate,
-        ),
-        NynorskControlFallback<WidgetsLocalizations>(
-          GlobalWidgetsLocalizations.delegate,
-        ),
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-      ],
+      localizationsDelegates: conferenceLocalizationsDelegates,
       locale: switch (_preferences.value.languageCode) {
         final code? => Locale(code),
         null => null,

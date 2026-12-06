@@ -9,6 +9,7 @@ import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/features/backend/api_models.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/programme/programme_screen.dart';
+import 'package:kp_sk_app/l10n/conference_localizations.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -839,7 +840,7 @@ Future<void> _mount(
         (narrowDark || dark) ? Brightness.dark : Brightness.light,
         colourBlind: narrowDark || colourBlind,
       ),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: conferenceLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       locale: locale,
       builder: (context, child) => MediaQuery(
