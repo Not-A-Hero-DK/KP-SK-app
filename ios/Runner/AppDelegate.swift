@@ -1,9 +1,12 @@
+import EventKit
+import EventKitUI
 import Flutter
 import Security
 import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let calendarExport = CalendarExport()
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -13,6 +16,11 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let calendarChannel = FlutterMethodChannel(
+      name: "kp_sk/calendar", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    calendarChannel.setMethodCallHandler { [calendarExport = self.calendarExport] call, result in
+      calendarExport.handle(call, result: result)
+    }
     let channel = FlutterMethodChannel(
       name: "kp_sk/session", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     channel.setMethodCallHandler { call, result in
@@ -69,5 +77,138 @@ import UIKit
 
   private static var sessionStorageError: FlutterError {
     FlutterError(code: "session_storage", message: "Could not access the saved session.", details: nil)
+  }
+}
+
+private final class CalendarExport: NSObject, EKEventEditViewDelegate {
+  private let store = EKEventStore()
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "compose":
+      guard let data = call.arguments as? [String: Any], let event = event(from: data) else {
+        return fail(result)
+      }
+      if #available(iOS 17.0, *) {
+        presentEditor(event, result: result)
+      } else {
+        requestAccess { granted in
+          if granted {
+            self.presentEditor(event, result: result)
+          } else {
+            result(false)
+          }
+        }
+      }
+    case "addAll":
+      guard let data = call.arguments as? [String: Any],
+        let records = data["events"] as? [[String: Any]], !records.isEmpty
+      else { return fail(result) }
+      requestAccess { granted in
+        guard granted, let calendar = self.store.defaultCalendarForNewEvents else {
+          return self.fail(result)
+        }
+        let events = records.compactMap(self.event(from:))
+        guard records.count == events.count else { return self.fail(result) }
+        do {
+          for event in events {
+            event.calendar = calendar
+            try self.store.save(event, span: .thisEvent, commit: false)
+          }
+          try self.store.commit()
+          result(events.count)
+        } catch {
+          self.store.reset()
+          result(FlutterError(
+            code: "calendar_write_uncertain", message: "Calendar could not confirm all writes.",
+            details: nil))
+        }
+      }
+    case "shareFile":
+      guard let contents = call.arguments as? String, let host = presenter()
+      else { return fail(result) }
+      shareFile(contents, host: host, result: result)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func requestAccess(_ finished: @escaping (Bool) -> Void) {
+    let finishOnMain: (Bool, Error?) -> Void = { granted, _ in
+      DispatchQueue.main.async { finished(granted) }
+    }
+    if #available(iOS 17.0, *) {
+      store.requestWriteOnlyAccessToEvents(completion: finishOnMain)
+    } else {
+      store.requestAccess(to: .event, completion: finishOnMain)
+    }
+  }
+
+  private func event(from data: [String: Any]) -> EKEvent? {
+    guard let title = data["title"] as? String, let start = data["start"] as? NSNumber,
+      let end = data["end"] as? NSNumber, end.doubleValue > start.doubleValue
+    else { return nil }
+    let event = EKEvent(eventStore: store)
+    event.title = title
+    event.notes = data["description"] as? String
+    event.location = data["location"] as? String
+    event.startDate = Date(timeIntervalSince1970: start.doubleValue / 1000)
+    event.endDate = Date(timeIntervalSince1970: end.doubleValue / 1000)
+    event.timeZone = TimeZone(secondsFromGMT: 0)
+    return event
+  }
+
+  private func presentEditor(_ event: EKEvent, result: @escaping FlutterResult) {
+    guard let host = presenter() else { return fail(result) }
+    let editor = EKEventEditViewController()
+    editor.eventStore = store
+    editor.event = event
+    editor.editViewDelegate = self
+    host.present(editor, animated: true)
+    result(true)
+  }
+
+  func eventEditViewController(
+    _ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction
+  ) {
+    controller.dismiss(animated: true)
+  }
+
+  private func shareFile(_ contents: String, host: UIViewController, result: @escaping FlutterResult) {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+      let file = directory.appendingPathComponent("knudepunkt-programme.ics")
+      try contents.write(to: file, atomically: true, encoding: .utf8)
+      let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+      sheet.completionWithItemsHandler = { _, _, _, _ in
+        try? FileManager.default.removeItem(at: directory)
+      }
+      if let popover = sheet.popoverPresentationController {
+        popover.sourceView = host.view
+        popover.sourceRect = CGRect(
+          x: host.view.bounds.midX, y: host.view.bounds.midY, width: 1, height: 1)
+      }
+      host.present(sheet, animated: true)
+      result(true)
+    } catch {
+      try? FileManager.default.removeItem(at: directory)
+      fail(result)
+    }
+  }
+
+  private func presenter() -> UIViewController? {
+    let scene = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .first { $0.activationState == .foregroundActive }
+    var controller = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+    while let presented = controller?.presentedViewController, !presented.isBeingDismissed {
+      controller = presented
+    }
+    return controller
+  }
+
+  private func fail(_ result: FlutterResult) {
+    result(FlutterError(code: "calendar_export", message: "Could not export the programme.", details: nil))
   }
 }

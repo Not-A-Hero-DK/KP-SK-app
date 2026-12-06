@@ -1,7 +1,7 @@
 name: kp_sk_app
 description: The Knutepunkt, Knudepunkt and Solmukohta conference companion.
 publish_to: 'none'
-version: 0.1.0-beta.2+3
+version: 0.1.0-beta.4+4
 
 environment:
   sdk: ^3.14.0
@@ -17,11 +17,15 @@ dependencies:
   http: ^1.5.0
   intl: ^0.20.2
   material_ui: ^1.1.0
+  mobile_scanner: 7.5.0
   path_provider: ^2.1.6
   qr_flutter: 4.1.0
   web: ^1.1.1
   xml: ^6.6.1
   url_launcher: ^6.3.3
+  upgrader: 14.0.0
+  package_info_plus: ^10.2.2
+  flutter_svg: ^2.5.1
 
 dev_dependencies:
   flutter_test:
@@ -33,21 +37,22 @@ flutter:
   uses-material-design: true
   assets:
     - assets/venue/
+    - assets/programme/
+    - assets/contact_brands/
     - assets/brand/kp27-space.png
+    - assets/brand/not-a-hero.svg
+    - assets/flags/
     - assets/book/preview.epub
-    - assets/fonts/OFL-Lato.txt
+    - assets/fonts/OFL-Exo2.txt
+    - assets/fonts/OFL-Montserrat.txt
     - assets/fonts/OFL-CrimsonPro.txt
-    - assets/fonts/OFL-SourceCodePro.txt
   fonts:
-    - family: Lato
+    - family: Exo 2
       fonts:
-        - asset: assets/fonts/Lato-Regular.ttf
-          weight: 400
-        - asset: assets/fonts/Lato-Bold.ttf
-          weight: 700
+        - asset: assets/fonts/Exo2.ttf
+    - family: Montserrat
+      fonts:
+        - asset: assets/fonts/Montserrat.ttf
     - family: Crimson Pro
       fonts:
         - asset: assets/fonts/CrimsonPro.ttf
-    - family: Source Code Pro
-      fonts:
-        - asset: assets/fonts/SourceCodePro.ttf

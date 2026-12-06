@@ -5,7 +5,7 @@
     "display": "standalone",
     "background_color": "#252523",
     "theme_color": "#252523",
-    "description": "The Knutepunkt, Knudepunkt and Solmukohta conference companion.",
+    "description": "The companion app for Knudepunkt 2027.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

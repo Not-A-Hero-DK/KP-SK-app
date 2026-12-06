@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:kp_sk_app/app/edition.dart';
+import 'package:kp_sk_app/features/book/book_reading_store.dart';
 import 'package:kp_sk_app/features/book/book_screen.dart';
 import 'package:kp_sk_app/features/book/book_updates.dart';
 import 'package:kp_sk_app/features/book/epub_book.dart';
@@ -152,12 +154,112 @@ void main() {
     expect(find.text('Bookmarks'), findsOneWidget);
   });
 
+  testWidgets(
+    'wide reader keeps its column, back position and saved local progress',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = _MemoryReadingStore();
+
+      Future<void> start() async {
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: const [Locale('en')],
+              theme: ConferenceEdition.kp2027.theme(Brightness.dark),
+              home: Scaffold(
+                body: BookScreen(preview: true, readingStore: store),
+              ),
+            ),
+          );
+          for (
+            var attempt = 0;
+            attempt < 30 && find.text('Pride and Prejudice').evaluate().isEmpty;
+            attempt++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            await tester.pump();
+          }
+        });
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> press(Finder button) async {
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await start();
+      await press(find.text('Contents'));
+      final chapter = find.widgetWithText(ListTile, 'I');
+      await tester.scrollUntilVisible(chapter, 120);
+      await press(chapter);
+
+      final list = find.byType(ListView);
+      final listScroll = find
+          .descendant(of: list, matching: find.byType(Scrollable))
+          .first;
+      double offset() =>
+          tester.state<ScrollableState>(listScroll).position.pixels;
+      expect(tester.getSize(list).width, lessThanOrEqualTo(700));
+      final firstParagraph = find.textContaining(
+        'It is a truth universally acknowledged',
+      );
+      expect(
+        tester.widget<EditableText>(firstParagraph).style.fontFamily,
+        'Crimson Pro',
+      );
+      await press(find.text('Serif / Sans'));
+      expect(
+        tester.widget<EditableText>(firstParagraph).style.fontFamily,
+        'Montserrat',
+      );
+      await press(find.byTooltip('Bookmark'));
+
+      await tester.drag(list, const Offset(0, -420));
+      await tester.pumpAndSettle();
+      final beforeContents = offset();
+      expect(beforeContents, greaterThan(250));
+      expect(
+        (store.value?['offsets'] as Map<String, Object?>?)?.values,
+        contains(closeTo(beforeContents, 1)),
+        reason: 'stored after user scroll',
+      );
+      await press(find.byTooltip('Contents'));
+      expect(find.text('Contents & bookmarks'), findsOneWidget);
+      expect(find.text('Bookmarks'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(offset(), closeTo(beforeContents, 1));
+      expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Continue reading'), findsOneWidget);
+      expect(
+        (store.value?['offsets'] as Map<String, Object?>?)?.values,
+        contains(closeTo(beforeContents, 1)),
+        reason: 'stored before restart',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+
+      await start();
+      await press(find.text('Continue reading'));
+      expect(offset(), closeTo(beforeContents, 1));
+      expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test(
     'local fixture server produces a genuine changed EPUB',
     () => HttpOverrides.runWithHttpOverrides(() async {
       final cache = _MemoryCache();
+      final port = Platform.environment['KP_TEST_BOOK_PORT'] ?? '8081';
       final updates = BookUpdates(
-        Uri.parse('http://127.0.0.1:8081/manifest.json'),
+        Uri.http('127.0.0.1:$port', '/manifest.json'),
         cache: cache,
       );
       final revision = (await updates.check(1))!;
@@ -176,6 +278,16 @@ void main() {
 }
 
 class _RealHttpOverrides extends HttpOverrides {}
+
+class _MemoryReadingStore implements BookReadingStore {
+  Map<String, Object?>? value;
+
+  @override
+  Future<Map<String, Object?>?> read() async => value;
+
+  @override
+  Future<void> write(Map<String, Object?> state) async => value = state;
+}
 
 class _MemoryCache implements BookPreviewCache {
   (int, String, Uint8List)? _book;

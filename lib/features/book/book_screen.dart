@@ -4,11 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'book_reading_store.dart';
 import 'book_updates.dart';
 import 'epub_book.dart';
 
 class BookScreen extends StatefulWidget {
-  const BookScreen({super.key, this.preview});
+  const BookScreen({super.key, this.preview, this.readingStore});
 
   static const previewEnabled = bool.fromEnvironment(
     'KP_BOOK_PREVIEW',
@@ -17,19 +18,24 @@ class BookScreen extends StatefulWidget {
 
   /// Tests can exercise both the unpublished and preview branches.
   final bool? preview;
+  final BookReadingStore? readingStore;
 
   @override
   State<BookScreen> createState() => _BookScreenState();
 }
 
+enum _BookStatus { current, checkFailed, updated, updateFailed }
+
 class _BookScreenState extends State<BookScreen> {
   static const _manifestUrl = String.fromEnvironment('KP_BOOK_MANIFEST_URL');
 
   final _reading = _ReadingState();
+  late final BookReadingStore _readingStore;
+  Future<void>? _readingWrites;
   late final BookUpdates? _updates;
   Future<BookEdition>? _book;
   BookRevision? _available;
-  String? _message;
+  _BookStatus? _message;
   bool _busy = false;
 
   bool get _preview => widget.preview ?? BookScreen.previewEnabled;
@@ -37,6 +43,7 @@ class _BookScreenState extends State<BookScreen> {
   @override
   void initState() {
     super.initState();
+    _readingStore = widget.readingStore ?? createBookReadingStore();
     _updates = _preview && _manifestUrl.isNotEmpty
         ? BookUpdates(Uri.tryParse(_manifestUrl))
         : null;
@@ -44,6 +51,17 @@ class _BookScreenState extends State<BookScreen> {
   }
 
   Future<BookEdition> _load() async {
+    final edition = await _loadEdition();
+    try {
+      final stored = await _readingStore.read();
+      if (mounted && stored != null) _reading.restore(stored, edition);
+    } catch (_) {
+      // A missing or unreadable local preference does not block the EPUB.
+    }
+    return edition;
+  }
+
+  Future<BookEdition> _loadEdition() async {
     final updated = await _updates?.loadOffline();
     if (updated != null) return updated;
     final bytes = await rootBundle.load('assets/book/preview.epub');
@@ -66,13 +84,11 @@ class _BookScreenState extends State<BookScreen> {
       if (!mounted) return;
       setState(() {
         _available = revision;
-        if (revision == null) _message = 'This is the newest test edition.';
+        if (revision == null) _message = _BookStatus.current;
       });
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _message = 'Could not check for updates. The offline copy is still available.',
-        );
+        setState(() => _message = _BookStatus.checkFailed);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -92,29 +108,45 @@ class _BookScreenState extends State<BookScreen> {
         _available = null;
         _book = Future.value(edition);
         // Section order can change between editions.
-        _reading.section = 0;
-        _reading.bookmarks.clear();
-        _reading.started = false;
-        _message = 'Updated and saved for offline reading.';
+        _reading.resetPosition();
+        _message = _BookStatus.updated;
       });
+      _saveReading(edition);
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _message = 'Could not save this update. The offline copy is still available.',
-        );
+        setState(() => _message = _BookStatus.updateFailed);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _open(EpubBook book, {required bool contents}) async {
+  void _saveReading(BookEdition edition) {
+    final snapshot = _reading.snapshot(edition.revision);
+    Future<void> write() async {
+      try {
+        await _readingStore.write(snapshot);
+      } catch (_) {
+        // Keep the session usable when device storage is unavailable.
+      }
+    }
+
+    final pending = _readingWrites;
+    _readingWrites = pending == null ? write() : pending.then((_) => write());
+  }
+
+  Future<void> _open(BookEdition edition, {required bool contents}) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (context) =>
-            _BookReader(book: book, state: _reading, openContents: contents),
+        builder: (context) => _BookReader(
+          book: edition.book,
+          state: _reading,
+          openContents: contents,
+          onReadingChanged: () => _saveReading(edition),
+        ),
       ),
     );
+    _saveReading(edition);
     if (mounted) setState(() {});
   }
 
@@ -137,7 +169,7 @@ class _BookScreenState extends State<BookScreen> {
               children: [
                 Text(
                   _preview
-                      ? 'DIGITAL EDITION · EPUB PREVIEW'
+                      ? strings.bookDigitalPreview.toUpperCase()
                       : strings.mainEvent.toUpperCase(),
                   style: _mono(theme, scheme.primary),
                 ),
@@ -166,9 +198,7 @@ class _BookScreenState extends State<BookScreen> {
                       if (snapshot.hasError) {
                         return _BookPanel(
                           child: ListTile(
-                            title: const Text(
-                              'The offline test book could not be opened.',
-                            ),
+                            title: Text(strings.bookOpenFailed),
                             trailing: TextButton(
                               onPressed: () => setState(() => _book = _load()),
                               child: Text(strings.retry),
@@ -178,7 +208,7 @@ class _BookScreenState extends State<BookScreen> {
                       }
                       final edition = snapshot.data;
                       if (edition == null) {
-                        return const Text('Opening offline book.');
+                        return Text(strings.bookOpening);
                       }
                       return _libraryCard(context, edition);
                     },
@@ -189,7 +219,7 @@ class _BookScreenState extends State<BookScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'The Knudepunkt 2027 Book',
+                          strings.bookEditionTitle,
                           style: theme.textTheme.titleLarge,
                         ),
                         const SizedBox(height: 4),
@@ -232,7 +262,10 @@ class _BookScreenState extends State<BookScreen> {
         children: [
           _EdgeWrap(
             children: [
-              Text('2027 Edition', style: _mono(theme, scheme.primary)),
+              Text(
+                strings.bookEditionLabel,
+                style: _mono(theme, scheme.primary),
+              ),
               _BookBadge(text: strings.bookUnpublished),
             ],
           ),
@@ -242,13 +275,13 @@ class _BookScreenState extends State<BookScreen> {
           Semantics(
             header: true,
             child: Text(
-              'The Knudepunkt 2027 Book',
+              strings.bookEditionTitle,
               style: theme.textTheme.displayLarge,
             ),
           ),
           const SizedBox(height: 6),
           Text(
-            'Essays, design reflections and community perspectives from Spaceship Knudepunkt.',
+            strings.bookEditionSummary,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: scheme.onSurfaceVariant,
             ),
@@ -277,6 +310,7 @@ class _BookScreenState extends State<BookScreen> {
   }
 
   Widget _libraryCard(BuildContext context, BookEdition edition) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final book = edition.book;
@@ -287,8 +321,8 @@ class _BookScreenState extends State<BookScreen> {
         children: [
           _EdgeWrap(
             children: [
-              const _BookBadge(
-                text: 'Available offline',
+              _BookBadge(
+                text: strings.bookAvailableOffline,
                 icon: Icons.check_circle_outline,
               ),
               Text(
@@ -299,7 +333,7 @@ class _BookScreenState extends State<BookScreen> {
           ),
           const SizedBox(height: 12),
           Text(
-            'TEST EPUB · NOT THE CONFERENCE BOOK',
+            strings.bookTestLabel.toUpperCase(),
             style: _mono(theme, scheme.primary),
           ),
           const SizedBox(height: 4),
@@ -317,7 +351,7 @@ class _BookScreenState extends State<BookScreen> {
           if (_reading.started) ...[
             const SizedBox(height: 6),
             Text(
-              'Last opened: ${book.sections[_reading.section].title}',
+              strings.bookLastOpened(book.sections[_reading.section].title),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
               ),
@@ -338,14 +372,18 @@ class _BookScreenState extends State<BookScreen> {
                 child: _EdgeWrap(
                   children: [
                     Text(
-                      'Test revision v${available.revision} available',
+                      strings.bookRevisionAvailable(available.revision),
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: scheme.onPrimaryContainer,
                       ),
                     ),
                     FilledButton(
                       onPressed: _busy ? null : () => _download(available),
-                      child: const Text('Update'),
+                      child: Text(
+                        _message == _BookStatus.updateFailed
+                            ? strings.retry
+                            : strings.bookUpdate,
+                      ),
                     ),
                   ],
                 ),
@@ -355,36 +393,44 @@ class _BookScreenState extends State<BookScreen> {
           const SizedBox(height: 14),
           _BookActions(
             primary: FilledButton(
-              onPressed: () => _open(book, contents: false),
+              onPressed: () => _open(edition, contents: false),
               child: Text(
-                _reading.started ? 'Continue reading' : 'Read offline',
+                _reading.started
+                    ? strings.bookContinue
+                    : strings.bookReadOffline,
                 textAlign: TextAlign.center,
               ),
             ),
             secondary: OutlinedButton(
-              onPressed: () => _open(book, contents: true),
-              child: const Text('Contents'),
+              onPressed: () => _open(edition, contents: true),
+              child: Text(strings.bookContents),
             ),
           ),
           if (_updates != null) ...[
             const SizedBox(height: 10),
             if (_busy)
-              const LinearProgressIndicator(
-                semanticsLabel: 'Checking or downloading test EPUB',
-              ),
+              LinearProgressIndicator(semanticsLabel: strings.bookChecking),
             if (available == null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton.icon(
                   onPressed: _busy ? null : () => _check(edition),
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Check for updates'),
+                  label: Text(strings.bookCheckUpdates),
                 ),
               ),
             if (_message case final message?)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Semantics(liveRegion: true, child: Text(message)),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(switch (message) {
+                    _BookStatus.current => strings.bookCurrentTest,
+                    _BookStatus.checkFailed => strings.bookCheckFailed,
+                    _BookStatus.updated => strings.bookUpdated,
+                    _BookStatus.updateFailed => strings.bookUpdateFailed,
+                  }),
+                ),
               ),
           ],
         ],
@@ -517,20 +563,143 @@ class _ReadingState {
   double size = 18;
   _ReaderTheme theme = _ReaderTheme.system;
   final bookmarks = <int>{};
+  final offsets = <int, double>{};
+
+  void resetPosition() {
+    section = 0;
+    started = false;
+    bookmarks.clear();
+    offsets.clear();
+  }
+
+  void restore(Map<String, Object?> data, BookEdition edition) {
+    if (data['serif'] case final bool savedTypeface) serif = savedTypeface;
+    if (data['size'] case final num savedSize
+        when savedSize >= 14 && savedSize <= 30) {
+      size = savedSize.toDouble();
+    }
+    theme =
+        _ReaderTheme.values
+            .where((mode) => mode.name == data['theme'])
+            .firstOrNull ??
+        _ReaderTheme.system;
+
+    resetPosition();
+    if (data['revision'] != edition.revision) return;
+    final limit = edition.book.sections.length;
+    bool validIndex(int index) => index >= 0 && index < limit;
+
+    if (data['section'] case final int index when validIndex(index)) {
+      section = index;
+      started = data['started'] == true;
+    }
+    if (data['bookmarks'] case final List<Object?> items) {
+      bookmarks.addAll(items.whereType<int>().where(validIndex));
+    }
+    if (data['offsets'] case final Map<String, Object?> values) {
+      for (final entry in values.entries) {
+        final index = int.tryParse(entry.key);
+        if (index != null && validIndex(index)) {
+          final value = entry.value;
+          if (value is num && value >= 0 && value <= 2000000) {
+            offsets[index] = value.toDouble();
+          }
+        }
+      }
+    }
+  }
+
+  Map<String, Object?> snapshot(int revision) => {
+    'revision': revision,
+    'section': section,
+    'started': started,
+    'serif': serif,
+    'size': size,
+    'theme': theme.name,
+    'bookmarks': bookmarks.toList()..sort(),
+    'offsets': {
+      for (final entry in offsets.entries) '${entry.key}': entry.value,
+    },
+  };
 }
 
 enum _ReaderTheme { system, paper, night }
+
+class _ChapterScrollView extends StatefulWidget {
+  const _ChapterScrollView({
+    required super.key,
+    required this.initialOffset,
+    required this.onScroll,
+    required this.onScrollEnd,
+    required this.padding,
+    required this.children,
+  });
+
+  final double initialOffset;
+  final ValueChanged<double> onScroll;
+  final VoidCallback onScrollEnd;
+  final EdgeInsets padding;
+  final List<Widget> children;
+
+  @override
+  State<_ChapterScrollView> createState() => _ChapterScrollViewState();
+}
+
+class _ChapterScrollViewState extends State<_ChapterScrollView> {
+  late final ScrollController _scroll;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll = ScrollController(
+      initialScrollOffset: widget.initialOffset,
+      keepScrollOffset: false,
+    )..addListener(_rememberOffset);
+  }
+
+  void _rememberOffset() {
+    if (_scroll.hasClients && _scroll.position.hasContentDimensions) {
+      widget.onScroll(
+        _scroll.offset.clamp(0.0, _scroll.position.maxScrollExtent),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollEndNotification>(
+        onNotification: (event) {
+          if (event.depth == 0) widget.onScrollEnd();
+          return false;
+        },
+        child: ListView(
+          controller: _scroll,
+          padding: widget.padding,
+          children: widget.children,
+        ),
+      );
+}
 
 class _BookReader extends StatefulWidget {
   const _BookReader({
     required this.book,
     required this.state,
     required this.openContents,
+    required this.onReadingChanged,
+    this.returnSection = false,
   });
 
   final EpubBook book;
   final _ReadingState state;
   final bool openContents;
+  final VoidCallback onReadingChanged;
+  final bool returnSection;
 
   @override
   State<_BookReader> createState() => _BookReaderState();
@@ -548,15 +717,36 @@ class _BookReaderState extends State<_BookReader> {
   }
 
   void _openSection(int index) {
+    if (widget.returnSection) {
+      Navigator.of(context).pop(index);
+      return;
+    }
     setState(() {
       _state.section = index;
       _state.started = true;
       _contents = false;
     });
+    widget.onReadingChanged();
+  }
+
+  Future<void> _showContents() async {
+    final selected = await Navigator.of(context).push<int>(
+      MaterialPageRoute(
+        builder: (context) => _BookReader(
+          book: widget.book,
+          state: _state,
+          openContents: true,
+          returnSection: true,
+          onReadingChanged: widget.onReadingChanged,
+        ),
+      ),
+    );
+    if (mounted && selected != null) _openSection(selected);
   }
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final inherited = Theme.of(context);
     final theme = switch (_state.theme) {
       _ReaderTheme.system => inherited,
@@ -565,8 +755,10 @@ class _BookReaderState extends State<_BookReader> {
           bodyColor: const Color(0xff2e2117),
           displayColor: const Color(0xff2e2117),
         ),
-        colorScheme: const ColorScheme.light(
-          primary: Color(0xff820012),
+        colorScheme: ColorScheme.light(
+          primary:
+              inherited.extension<ConferenceAppearance>()?.brand.blue ??
+              ConferenceBrand.kp27.blue,
           onPrimary: Colors.white,
           surface: Color(0xfffff5e2),
           onSurface: Color(0xff2e2117),
@@ -578,24 +770,18 @@ class _BookReaderState extends State<_BookReader> {
           onPrimaryContainer: Color(0xff651e24),
         ),
       ),
-      _ReaderTheme.night => inherited.copyWith(
-        textTheme: inherited.textTheme.apply(
-          bodyColor: const Color(0xffede0d7),
-          displayColor: const Color(0xffede0d7),
+      _ReaderTheme.night =>
+        ConferenceEdition(
+          year: 2027,
+          brand:
+              inherited.extension<ConferenceAppearance>()?.brand ??
+              ConferenceBrand.kp27,
+          eventTimeOffset: Duration.zero,
+        ).theme(
+          Brightness.dark,
+          colourBlind:
+              inherited.extension<ConferenceAppearance>()?.colourBlind ?? false,
         ),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xffffb3ae),
-          onPrimary: Color(0xff68000c),
-          surface: Color(0xff18120d),
-          onSurface: Color(0xffede0d7),
-          surfaceContainerLow: Color(0xff201a15),
-          onSurfaceVariant: Color(0xffd0c4bc),
-          outline: Color(0xffa98987),
-          outlineVariant: Color(0xff5a413f),
-          primaryContainer: Color(0xff410005),
-          onPrimaryContainer: Color(0xffffdad7),
-        ),
-      ),
     };
     final scheme = theme.colorScheme;
     return Theme(
@@ -608,7 +794,9 @@ class _BookReaderState extends State<_BookReader> {
                 ? scheme.surfaceContainerLow
                 : scheme.surface,
             shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-            title: Text(_contents ? 'Contents & bookmarks' : 'Book'),
+            title: Text(
+              _contents ? strings.bookContentsBookmarks : strings.book,
+            ),
             titleTextStyle: theme.textTheme.titleMedium?.copyWith(
               color: scheme.onSurface,
             ),
@@ -616,21 +804,24 @@ class _BookReaderState extends State<_BookReader> {
               if (!_contents) ...[
                 IconButton(
                   tooltip: _state.bookmarks.contains(_state.section)
-                      ? 'Remove bookmark'
-                      : 'Bookmark',
+                      ? strings.bookRemoveBookmark
+                      : strings.bookBookmark,
                   isSelected: _state.bookmarks.contains(_state.section),
                   icon: const Icon(Icons.bookmark_border),
                   selectedIcon: Icon(Icons.bookmark, color: scheme.primary),
-                  onPressed: () => setState(() {
-                    if (!_state.bookmarks.remove(_state.section)) {
-                      _state.bookmarks.add(_state.section);
-                    }
-                  }),
+                  onPressed: () {
+                    setState(() {
+                      if (!_state.bookmarks.remove(_state.section)) {
+                        _state.bookmarks.add(_state.section);
+                      }
+                    });
+                    widget.onReadingChanged();
+                  },
                 ),
                 IconButton(
-                  tooltip: 'Contents',
+                  tooltip: strings.bookContents,
                   icon: const Icon(Icons.toc),
-                  onPressed: () => setState(() => _contents = true),
+                  onPressed: _showContents,
                 ),
               ],
             ],
@@ -641,7 +832,9 @@ class _BookReaderState extends State<_BookReader> {
             child: Center(
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 700),
-                child: _contents ? _tableOfContents(context) : _chapter(theme),
+                child: _contents
+                    ? _tableOfContents(context)
+                    : _chapter(theme, strings),
               ),
             ),
           ),
@@ -652,6 +845,7 @@ class _BookReaderState extends State<_BookReader> {
   }
 
   Widget _tableOfContents(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final bookmarks = _state.bookmarks.toList()..sort();
@@ -659,7 +853,7 @@ class _BookReaderState extends State<_BookReader> {
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 30),
       children: [
         if (bookmarks.isNotEmpty) ...[
-          _sectionLabel(theme, 'Bookmarks', colors.primary),
+          _sectionLabel(theme, strings.bookBookmarks, colors.primary),
           const SizedBox(height: 8),
           for (final index in bookmarks)
             Padding(
@@ -675,7 +869,7 @@ class _BookReaderState extends State<_BookReader> {
                   leading: const Icon(Icons.bookmark),
                   title: Text(widget.book.sections[index].title),
                   subtitle: Text(
-                    'Section ${index + 1}',
+                    strings.bookSection(index + 1),
                     style: _mono(theme, colors.onPrimaryContainer),
                   ),
                   iconColor: colors.onPrimaryContainer,
@@ -687,7 +881,7 @@ class _BookReaderState extends State<_BookReader> {
             ),
           const SizedBox(height: 18),
         ],
-        _sectionLabel(theme, 'Chapters', colors.onSurfaceVariant),
+        _sectionLabel(theme, strings.bookChapters, colors.onSurfaceVariant),
         const SizedBox(height: 8),
         const Divider(height: 1),
         for (var index = 0; index < widget.book.sections.length; index++) ...[
@@ -720,17 +914,20 @@ class _BookReaderState extends State<_BookReader> {
     ),
   );
 
-  Widget _chapter(ThemeData theme) {
+  Widget _chapter(ThemeData theme, AppLocalizations strings) {
     final index = _state.section;
     final book = widget.book;
     final section = book.sections[index];
-    return ListView(
+    return _ChapterScrollView(
       key: ValueKey(index),
+      initialOffset: _state.offsets[index] ?? 0,
+      onScroll: (offset) => _state.offsets[index] = offset,
+      onScrollEnd: widget.onReadingChanged,
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
       children: [
         Text(
           [
-            'Section ${index + 1}',
+            strings.bookSection(index + 1),
             if (book.author.isNotEmpty) book.author,
           ].join(' · '),
           style: _mono(theme, theme.colorScheme.onSurfaceVariant),
@@ -749,7 +946,7 @@ class _BookReaderState extends State<_BookReader> {
                 paragraph,
                 style: TextStyle(
                   fontFamily: _state.serif
-                      ? StitchType.displayFamily
+                      ? 'Crimson Pro'
                       : StitchType.textFamily,
                   fontFamilyFallback: _state.serif
                       ? const ['serif']
@@ -765,13 +962,13 @@ class _BookReaderState extends State<_BookReader> {
           children: [
             TextButton(
               onPressed: index == 0 ? null : () => _openSection(index - 1),
-              child: const Text('Previous section'),
+              child: Text(strings.bookPreviousSection),
             ),
             TextButton(
               onPressed: index + 1 == book.sections.length
                   ? null
                   : () => _openSection(index + 1),
-              child: const Text('Next section'),
+              child: Text(strings.bookNextSection),
             ),
           ],
         ),
@@ -779,13 +976,15 @@ class _BookReaderState extends State<_BookReader> {
     );
   }
 
-  String _themeLabel(_ReaderTheme colorTheme) => switch (colorTheme) {
-    _ReaderTheme.system => 'System',
-    _ReaderTheme.paper => 'Warm paper',
-    _ReaderTheme.night => 'Night',
-  };
+  String _themeLabel(_ReaderTheme colorTheme, AppLocalizations strings) =>
+      switch (colorTheme) {
+        _ReaderTheme.system => strings.themeSystem,
+        _ReaderTheme.paper => strings.bookWarmPaper,
+        _ReaderTheme.night => strings.bookNight,
+      };
 
   Widget _readerFooter(BuildContext context, ThemeData theme) {
+    final strings = AppLocalizations.of(context)!;
     final scheme = theme.colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -807,11 +1006,14 @@ class _BookReaderState extends State<_BookReader> {
                   _EdgeWrap(
                     children: [
                       Text(
-                        'Section ${_state.section + 1} of ${widget.book.sections.length}',
+                        strings.bookProgress(
+                          _state.section + 1,
+                          widget.book.sections.length,
+                        ),
                         style: _mono(theme, scheme.onSurfaceVariant),
                       ),
                       Text(
-                        '${_state.serif ? 'Serif' : 'Sans-serif'} · ${_themeLabel(_state.theme)}',
+                        '${_state.serif ? strings.bookSerif : strings.bookSansSerif} · ${_themeLabel(_state.theme, strings)}',
                         style: theme.textTheme.labelMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
@@ -825,17 +1027,19 @@ class _BookReaderState extends State<_BookReader> {
                     runSpacing: 4,
                     children: [
                       OutlinedButton(
-                        onPressed: () =>
-                            setState(() => _state.serif = !_state.serif),
-                        child: const Text('Serif / Sans'),
+                        onPressed: () {
+                          setState(() => _state.serif = !_state.serif);
+                          widget.onReadingChanged();
+                        },
+                        child: Text(strings.bookToggleTypeface),
                       ),
                       OutlinedButton(
                         onPressed: () => _appearance(context, sizeOnly: true),
-                        child: const Text('Text A− / A+'),
+                        child: Text(strings.bookAdjustText),
                       ),
                       OutlinedButton(
                         onPressed: () => _appearance(context),
-                        child: const Text('Theme'),
+                        child: Text(strings.themePreference),
                       ),
                     ],
                   ),
@@ -858,9 +1062,11 @@ class _BookReaderState extends State<_BookReader> {
       showDragHandle: true,
       builder: (context) => StatefulBuilder(
         builder: (context, update) {
+          final strings = AppLocalizations.of(context)!;
           void change(VoidCallback change) {
             setState(change);
             update(() {});
+            widget.onReadingChanged();
           }
 
           return ListView(
@@ -868,7 +1074,7 @@ class _BookReaderState extends State<_BookReader> {
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
             children: [
               Text(
-                sizeOnly ? 'Text size' : 'Reading appearance',
+                sizeOnly ? strings.bookTextSize : strings.bookReadingAppearance,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
@@ -878,7 +1084,7 @@ class _BookReaderState extends State<_BookReader> {
                   children: [
                     for (final mode in _ReaderTheme.values)
                       ChoiceChip(
-                        label: Text(_themeLabel(mode)),
+                        label: Text(_themeLabel(mode, strings)),
                         selected: _state.theme == mode,
                         onSelected: (_) => change(() => _state.theme = mode),
                       ),

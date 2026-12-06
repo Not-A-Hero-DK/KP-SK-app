@@ -145,26 +145,17 @@ See the [store release runbook](docs/STORE_RELEASES.md) for setup and recovery.
 
 ## App translations
 
-| Language | Catalogue | Availability |
-| --- | --- | --- |
-| English | `lib/l10n/app_en.arb` | Active and the default |
-| Danish | `lib/l10n/app_da.arb` | Draft catalogue |
-| Norwegian Bokmål | `lib/l10n/app_nb.arb` | Draft catalogue |
-| Swedish | `lib/l10n/app_sv.arb` | Draft catalogue |
-| Finnish | `lib/l10n/app_fi.arb` | Draft catalogue |
+English is the default; visitors can choose Danish, Norwegian Bokmål,
+Norwegian Nynorsk, Swedish or Finnish in Settings. The choice is stored on the
+device and works offline. The six ARB files are in `lib/l10n/`; review the
+draft translations with native speakers before shipping to the stores.
 
-Put UI labels, actions, accessibility text, and error messages in the English
-ARB, then translate the same keys in the relevant draft catalogues. Preserve
-named placeholders such as `{title}` and `{rating}`. Leave missing keys out of
-the draft so Flutter uses the English text and reports the missing key in
-`.dart_tool/untranslated_messages.json`. Run `flutter gen-l10n` after edits.
-Edit the ARBs directly. Flutter recreates the generated Dart files.
+Use the English ARB as the template. Preserve ICU arguments such as `{title}`
+and `{rating}`. Run `flutter gen-l10n` after edits; don't edit generated files.
+Missing messages are reported in `.dart_tool/untranslated_messages.json`.
 
-Draft languages stay off in the UI until their translations are reviewed. To
-release one, include it in `_releasedLocales` in `lib/app/conference_app.dart`,
-add a saved language selection with English as its default, and declare the
-released language in the iOS bundle. Adjust fallback tests to use keys that
-are deliberately missing from the tested draft.
+Nynorsk uses a dedicated app catalogue and local weekday names. Stock Flutter
+controls with no Nynorsk locale (for example text editing actions) use Bokmål.
+Programme descriptions and EPUB content are not automatically translated.
 
-Programme titles and descriptions come from the backend API. Translations
-for the programme and other organiser content will come through the feed.
+See the [plan for editable online texts](docs/LOCALIZED_CONTENT.md).

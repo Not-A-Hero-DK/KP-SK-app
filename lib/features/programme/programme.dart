@@ -51,12 +51,19 @@ class ProgrammeController extends ChangeNotifier {
   bool _disposed = false;
   bool _loading = false;
   bool _loadFailed = false;
+  DateTime? _lastOnlineRefreshAt;
+  DateTime? _lastRefreshAttemptAt;
   final DateTime? Function()? cacheTimestamp;
   final bool? Function()? publicationStatus;
 
   bool? get schedulePublished => publicationStatus?.call();
 
   DateTime? get cachedAt => cacheTimestamp?.call();
+
+  /// The last successful fetch, independent of whether storage accepted it.
+  /// After restart, a saved snapshot proves when its online fetch succeeded.
+  DateTime? get lastOnlineRefreshAt => _lastOnlineRefreshAt ?? cachedAt;
+  DateTime? get lastRefreshAttemptAt => _lastRefreshAttemptAt;
 
   List<Activity> get activities => _activities;
   bool get isLive => _refreshProgramme != null;
@@ -67,12 +74,14 @@ class ProgrammeController extends ChangeNotifier {
 
   Future<void> refresh() async {
     final load = _refreshProgramme;
-    if (load == null || _loading) return;
+    if (load == null || _loading || _disposed) return;
+    _lastRefreshAttemptAt = DateTime.now().toUtc();
     _loading = true;
     _loadFailed = false;
     notifyListeners();
     try {
       _activities = await load();
+      _lastOnlineRefreshAt = DateTime.now().toUtc();
     } catch (_) {
       _loadFailed = true;
     } finally {

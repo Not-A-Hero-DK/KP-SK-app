@@ -3,32 +3,194 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/conference_app.dart';
 import 'package:kp_sk_app/features/backend/api_models.dart';
 import 'package:kp_sk_app/features/backend/conference_api.dart';
-import 'package:kp_sk_app/features/contacts/contact_share_screen.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/settings/settings_screen.dart';
 
 void main() {
-  testWidgets('the app launches in English on a Danish device', (tester) async {
+  testWidgets('the app follows the device locale without a manual choice', (
+    tester,
+  ) async {
     tester.platformDispatcher.localesTestValue = [const Locale('da', 'DK')];
     addTearDown(tester.platformDispatcher.clearLocalesTestValue);
 
     await _start(tester, _MemoryStore());
 
-    final browse = find.text('Browse programme');
-    expect(browse, findsOneWidget);
-    expect(Localizations.localeOf(tester.element(browse)), const Locale('en'));
+    expect(find.text('Se programmet'), findsOneWidget);
+    final nav = find.byType(NavigationBar);
+    expect(Localizations.localeOf(tester.element(nav)), const Locale('da'));
+
+    tester.platformDispatcher.localesTestValue = [
+      const Locale('it', 'IT'),
+      const Locale('da', 'DK'),
+    ];
+    await tester.pumpAndSettle();
+    expect(find.text('Browse programme'), findsOneWidget);
+    expect(Localizations.localeOf(tester.element(nav)), const Locale('en'));
+  });
+
+  testWidgets('Nynorsk is selectable and survives an app restart', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1250));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.localesTestValue = [const Locale('it', 'IT')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    final prefs = _MemoryPreferences();
+    Future<void> start() async {
+      await tester.pumpWidget(
+        ConferenceApp(
+          store: _MemoryStore(),
+          preferencesStore: prefs,
+          backend: _ProgrammeBackend(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await start();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
+    await tester.pumpAndSettle();
+    final settings = find.byKey(const Key('info-settings'));
+    await tester.ensureVisible(settings);
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('app-language-dropdown'));
+    final dropdown = tester.widget<DropdownButton<String>>(picker);
+    expect(dropdown.value, 'en');
+    expect(prefs.value.languageCode, isNull);
+    expect(dropdown.items!.map((choice) => choice.value), [
+      'en',
+      'da',
+      'nb',
+      'nn',
+      'sv',
+      'fi',
+    ]);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(find.text('Phone language'), findsNothing);
+    final flags = tester.widgetList<Image>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName.startsWith('assets/flags/'),
+      ),
+    );
+    expect(
+      flags.map((image) => (image.image as AssetImage).assetName).toSet(),
+      {
+        'gb',
+        'dk',
+        'no',
+        'se',
+        'fi',
+      }.map((code) => 'assets/flags/$code.png').toSet(),
+    );
+    // Tapping the current fallback must still set an explicit override.
+    await tester.tap(find.text('English').last);
+    await tester.pumpAndSettle();
+    expect(prefs.value.languageCode, 'en');
+    tester.platformDispatcher.localesTestValue = [const Locale('da', 'DK')];
+    await tester.pumpAndSettle();
+    expect(Localizations.localeOf(tester.element(picker)), const Locale('en'));
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Norsk nynorsk').last);
+    await tester.pumpAndSettle();
+    expect(prefs.value.languageCode, 'nn');
+    expect(
+      Localizations.localeOf(tester.element(find.text('Norsk nynorsk'))),
+      const Locale('nn'),
+    );
+    expect(tester.takeException(), isNull);
+    tester.platformDispatcher.localesTestValue = [const Locale('sv', 'SE')];
+    await tester.pumpAndSettle();
+    expect(
+      Localizations.localeOf(tester.element(find.text('Norsk nynorsk'))),
+      const Locale('nn'),
+    );
+    await tester.pumpWidget(const SizedBox());
+    await start();
+    expect(
+      Localizations.localeOf(tester.element(find.byType(NavigationBar))),
+      const Locale('nn'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('programme refreshes hourly only while foregrounded', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final backend = _CountingProgrammeBackend();
+    await tester.pumpWidget(
+      ConferenceApp(store: _MemoryStore(), backend: backend),
+    );
+    await tester.pumpAndSettle();
+    expect(backend.fetches, 1);
+    await tester.pump(const Duration(minutes: 59));
+    expect(backend.fetches, 1);
+    await tester.pump(const Duration(minutes: 1));
+    expect(backend.fetches, 2);
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(hours: 2));
+    expect(backend.fetches, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('programme header reports only the last successful fetch', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final backend = _CountingProgrammeBackend()..fail = true;
+    await tester.pumpWidget(
+      ConferenceApp(store: _MemoryStore(), backend: backend),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
+    await tester.pumpAndSettle();
+    final stamp = find.byKey(const Key('programme-last-fetch'));
+    expect(tester.widget<Text>(stamp).data, 'Never fetched');
+    final refresh = find.byTooltip('Refresh programme');
+    backend.fail = false;
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    final saved = tester.widget<Text>(stamp).data;
+    expect(saved, startsWith('Last fetched:'));
+    expect(saved, contains('at '));
+    backend.fail = true;
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(stamp).data, saved);
   });
 
   testWidgets('browse the programme from the API and search by room', (
     tester,
   ) async {
     await _start(tester, _MemoryStore());
-    expect(find.text('Knudepunkt 2027'), findsOneWidget);
+    expect(find.text('Browse programme'), findsOneWidget);
     await tester.tap(find.text('Browse programme'));
     await tester.pumpAndSettle();
     expect(find.text('Designing hopeful worlds'), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNWidgets(5));
+    expect(find.byKey(const Key('programme-view-menu')), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    final appContext = tester.element(find.byType(NavigationBar));
+    expect(
+      NavigationBarTheme.of(appContext).indicatorColor,
+      isNot(Colors.transparent),
+    );
+    expect(find.byIcon(Icons.calendar_month), findsOneWidget);
 
     await tester.tap(find.text('Designing hopeful worlds'));
     await tester.pumpAndSettle();
@@ -77,9 +239,9 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await _start(tester, store);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'My KP'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('My schedule (2 saved)'));
+    await tester.tap(find.text('My schedule (2)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Designing hopeful worlds'), findsOneWidget);
@@ -98,7 +260,14 @@ void main() {
     await _start(tester, _MemoryStore());
     await tester.tap(find.text('Browse programme'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'By room'));
+    await tester.tap(find.byKey(const Key('programme-view-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.ancestor(
+        of: find.text('By room'),
+        matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+      ),
+    );
     await tester.pumpAndSettle();
     final listScroll = find
         .descendant(
@@ -120,12 +289,16 @@ void main() {
     await tester.tap(find.text('Clear all filters'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'By room'))
-          .selected,
-      isTrue,
+    await tester.tap(find.byKey(const Key('programme-view-menu')));
+    await tester.pumpAndSettle();
+    final selectedRoom = find.byKey(const Key('programme-view-rooms'));
+    final activeTile = find.descendant(
+      of: selectedRoom,
+      matching: find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.selected == true,
+      ),
     );
+    expect(activeTile, findsOneWidget);
   });
 
   testWidgets(
@@ -134,7 +307,14 @@ void main() {
       await _start(tester, _MemoryStore());
       await tester.tap(find.text('Browse programme'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Timetable'));
+      await tester.tap(find.byKey(const Key('programme-view-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Timetable'),
+          matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+        ),
+      );
       await tester.pumpAndSettle();
       final listScroll = find
           .descendant(
@@ -143,12 +323,12 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
-        find.byType(DataTable),
+        find.text('Room A'),
         140,
         scrollable: listScroll,
       );
       expect(find.textContaining('Room timetable'), findsOneWidget);
-      expect(find.byType(DataTable), findsOneWidget);
+      expect(find.text('Room A'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -159,30 +339,41 @@ void main() {
     await _start(tester, _MemoryStore());
     await tester.tap(find.text('Browse programme'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Filter programme'));
+    await tester.tap(find.byKey(const Key('programme-filter-button')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilterChip, 'Workshop'));
+    await tester.tap(find.byKey(const ValueKey('programme-format:Workshop')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Apply filters'));
     await tester.pumpAndSettle();
-    expect(find.text('Filters (1)'), findsOneWidget);
-    expect(find.byType(FilterChip), findsNothing);
+    expect(find.byTooltip('Filter (1)'), findsOneWidget);
+    expect(find.byKey(const Key('programme-filter-panel')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('guide search filters offline content and can be cleared', (
+  testWidgets('Today and More open the same organiser updates screen', (
     tester,
   ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await _start(tester, _MemoryStore());
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Info'));
+    await tester.tap(find.byTooltip('Event updates'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'sportscenter');
+    expect(
+      find.text('This app can’t receive organiser updates yet.'),
+      findsOneWidget,
+    );
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Venue & room maps'), findsOneWidget);
-    expect(find.text('What works offline'), findsNothing);
-    await tester.tap(find.byTooltip('Clear guide search'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
     await tester.pumpAndSettle();
-    expect(find.text('What works offline'), findsOneWidget);
+    final updates = find.text('Event updates');
+    await tester.ensureVisible(updates);
+    await tester.tap(updates.hitTestable());
+    await tester.pumpAndSettle();
+    expect(
+      find.text('This app can’t receive organiser updates yet.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('theme and colour-blind settings survive an app restart', (
@@ -203,9 +394,19 @@ void main() {
     }
 
     await start();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Info'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Settings'));
+    final settings = find.byKey(const Key('info-settings'));
+    await tester.scrollUntilVisible(
+      settings,
+      220,
+      scrollable: find.descendant(
+        of: find.byKey(const PageStorageKey('info')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(settings.hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Dark'));
     await tester.pumpAndSettle();
@@ -222,49 +423,37 @@ void main() {
       Theme.of(tester.element(find.text('Browse programme'))).brightness,
       Brightness.dark,
     );
-    expect(find.byIcon(Icons.rocket_launch_outlined), findsOneWidget);
   });
 
-  testWidgets('saved contacts can be imported, found and removed', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(430, 1000));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final contacts = _MemoryContacts();
-    await tester.pumpWidget(
-      ConferenceApp(
-        store: _MemoryStore(),
-        contactsStore: contacts,
-        backend: _ProgrammeBackend(),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'My KP'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Saved contacts'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Import a contact card'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Paste vCard text'),
-      buildContactVCard('Ada', {ContactField.discord: 'ada_test'}),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Save contact'));
-    await tester.pumpAndSettle();
-    expect(contacts.entries.single.name, 'Ada');
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Search saved contacts'),
-      'ada_test',
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Ada'), findsOneWidget);
-    await tester.tap(find.byTooltip('Remove saved contact'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Remove saved contact'));
-    await tester.pumpAndSettle();
-    expect(contacts.entries, isEmpty);
-  });
+  testWidgets(
+    'More opens Contacts with camera scanning instead of pasted text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final contacts = _MemoryContacts();
+      await tester.pumpWidget(
+        ConferenceApp(
+          store: _MemoryStore(),
+          contactsStore: contacts,
+          backend: _ProgrammeBackend(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(NavigationDestination, 'My KP'));
+      await tester.pumpAndSettle();
+      expect(find.text('Contacts').hitTestable(), findsNothing);
+      expect(find.text('Share my contact').hitTestable(), findsNothing);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
+      await tester.pumpAndSettle();
+      final savedContacts = find.text('Contacts');
+      await tester.ensureVisible(savedContacts);
+      await tester.tap(savedContacts.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('Scan QR code'), findsOneWidget);
+      expect(find.text('Import a contact card'), findsNothing);
+      expect(contacts.entries, isEmpty);
+    },
+  );
 
   testWidgets('main navigation fits a narrow device at large text size', (
     tester,
@@ -275,9 +464,9 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await _launch(tester, _MemoryStore());
 
-    await tester.tap(find.byIcon(Icons.info_outline_rounded));
+    await tester.tap(find.byIcon(Icons.more_horiz_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Info & Guide').hitTestable(), findsOneWidget);
+    expect(find.text('More').hitTestable(), findsWidgets);
     final credit = find.text('Developed by Mads Heimdal Thy · Not A Hero.');
     final guideScroll = find
         .descendant(
@@ -285,7 +474,21 @@ void main() {
           matching: find.byType(Scrollable),
         )
         .first;
-    await tester.scrollUntilVisible(credit, 140, scrollable: guideScroll);
+    expect(find.text('About Knudepunkt'), findsNothing);
+    final settings = find.byKey(const Key('info-settings'));
+    await tester.scrollUntilVisible(settings, 140, scrollable: guideScroll);
+    await tester.pumpAndSettle();
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    final about = find.text('About Knudepunkt');
+    await tester.scrollUntilVisible(
+      about,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(about);
+    await tester.pumpAndSettle();
     expect(credit, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -339,6 +542,18 @@ class _ProgrammeBackend implements ConferenceApi {
   Future<void> signOut() async {}
   @override
   void close() {}
+}
+
+class _CountingProgrammeBackend extends _ProgrammeBackend {
+  int fetches = 0;
+  bool fail = false;
+
+  @override
+  Future<List<ProgrammeItem>> loadProgramme() async {
+    fetches++;
+    if (fail) throw StateError('test connection failed');
+    return super.loadProgramme();
+  }
 }
 
 class _MemoryContacts implements SavedContactsStore {

@@ -2,11 +2,13 @@
 
 The Book tab carries an offline reader preview for development builds
 (and any explicit `--dart-define=KP_BOOK_PREVIEW=true` build). It does not
-publish the conference book.
+publish the conference book. The EPUB is rendered as reflowable reading text,
+not as a replacement for a layout-faithful conference PDF.
 
 Start `python tool/kp_book_preview.py` from the app checkout to expose an
 updated edition on loopback. The server serves only the manifest and the
-test EPUB, not workspace files.
+test EPUB, not workspace files. If port 8081 is already occupied, pass a
+free `--port` and use the same port in your app’s manifest URL.
 
 Set `--dart-define=KP_BOOK_MANIFEST_URL=http://localhost:8081/manifest.json`
 when building a desktop/browser preview. Android emulator builds should use
@@ -19,6 +21,12 @@ In Book, check for updates, install v2, and reopen after stopping the server
 to verify the update remains available offline. In Chapter I, the last
 paragraph notes that it is the local update fixture. The app retains the
 bundled v1 if there is no valid cached revision.
+
+The reader keeps reading appearance, bookmarks, and the last position on the
+same device or browser profile. These are local-only and not tied to My KP.
+A new EPUB revision resets section positions and bookmarks because sections
+can move, but keeps the reading appearance. Browser offline use does not
+promise a cold start when the app itself is unavailable.
 
 A future test manifest can use this shape:
 

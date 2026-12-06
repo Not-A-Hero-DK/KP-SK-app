@@ -53,11 +53,17 @@ void main() {
       await tester.tap(offline);
       expect(openedOffline, isTrue);
       await tester.scrollUntilVisible(
-        find.text('Google Calendar export'),
+        find.text('Calendar export'),
         100,
         scrollable: list,
       );
-      expect(find.text('Not available in this build'), findsOneWidget);
+      final export = find.widgetWithText(ListTile, 'Export entire programme');
+      await tester.scrollUntilVisible(export, 100, scrollable: list);
+      expect(tester.widget<ListTile>(export).enabled, isFalse);
+      expect(
+        find.text('There are no scheduled sessions to export.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

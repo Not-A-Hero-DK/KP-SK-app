@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:cupertino_ui/cupertino_ui.dart'
-    show GlobalCupertinoLocalizations;
+    show CupertinoLocalizations, GlobalCupertinoLocalizations;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
@@ -19,12 +19,11 @@ import '../features/today/today_screen.dart';
 import '../features/venue/venue_maps_screen.dart';
 import '../features/info/information_screen.dart';
 import '../l10n/generated/app_localizations.dart';
+import '../l10n/nynorsk.dart';
+import 'conference_upgrade_alert.dart';
 import 'edition.dart';
 import 'startup_splash.dart';
-
-// Add locales here once their catalogues are reviewed for release.
-const _defaultLocale = Locale('en');
-const _releasedLocales = [_defaultLocale];
+import 'space_artwork.dart';
 
 class ConferenceApp extends StatefulWidget {
   const ConferenceApp({
@@ -49,7 +48,11 @@ class ConferenceApp extends StatefulWidget {
 }
 
 class _ConferenceAppState extends State<ConferenceApp> {
+  late final _storeUpgrader = createStoreUpgrader();
   static const _splashDelay = Duration(milliseconds: 300);
+  static const _programmeRefreshInterval = Duration(hours: 1);
+  late final AppLifecycleListener _programmeLifecycle;
+  Timer? _programmeRefreshTimer;
   late Future<void> _initialization;
   Timer? _splashTimer;
   bool _showStartupSplash = false;
@@ -86,12 +89,19 @@ class _ConferenceAppState extends State<ConferenceApp> {
     final navigator = Navigator.of(context);
     navigator.push(
       MaterialPageRoute<void>(
-        builder: (context) => SettingsScreen(
-          preferences: _preferences,
-          onChanged: _updatePreferences,
-          showOfflineGuide: () => navigator.push(
-            MaterialPageRoute<void>(
-              builder: (context) => OfflineStatusScreen(controller: controller),
+        builder: (context) => ListenableBuilder(
+          listenable: controller,
+          builder: (_, _) => SettingsScreen(
+            preferences: _preferences,
+            onChanged: _updatePreferences,
+            programmeActivities: controller.schedulePublished == false
+                ? const []
+                : controller.activities,
+            showOfflineGuide: () => navigator.push(
+              MaterialPageRoute<void>(
+                builder: (context) =>
+                    OfflineStatusScreen(controller: controller),
+              ),
             ),
           ),
         ),
@@ -102,6 +112,9 @@ class _ConferenceAppState extends State<ConferenceApp> {
   @override
   void initState() {
     super.initState();
+    _programmeLifecycle = AppLifecycleListener(
+      onStateChange: (_) => _scheduleProgrammeRefresh(),
+    );
     _backend = widget.backend;
     _backendReady = widget.backendLoader == null;
     _startInitialization();
@@ -168,11 +181,49 @@ class _ConferenceAppState extends State<ConferenceApp> {
             },
     );
     _controller = controller;
-    if (controller.isLive) unawaited(controller.refresh());
+    controller.addListener(_scheduleProgrammeRefresh);
+    _scheduleProgrammeRefresh();
+  }
+
+  bool get _inForeground {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  // One timer for the entire app; manual and automatic refresh share it.
+  // Time from the last attempt avoids retrying every time an offline app
+  // is briefly backgrounded or its local favourites change.
+  void _scheduleProgrammeRefresh() {
+    _programmeRefreshTimer?.cancel();
+    _programmeRefreshTimer = null;
+    final controller = _controller;
+    if (!_inForeground ||
+        controller == null ||
+        !controller.isLive ||
+        controller.loading) {
+      return;
+    }
+    final attempted = controller.lastRefreshAttemptAt;
+    final elapsed = attempted == null
+        ? _programmeRefreshInterval
+        : DateTime.now().toUtc().difference(attempted);
+    final remaining = elapsed.isNegative
+        ? _programmeRefreshInterval
+        : _programmeRefreshInterval - elapsed;
+    if (remaining <= Duration.zero) {
+      unawaited(controller.refresh());
+    } else {
+      _programmeRefreshTimer = Timer(remaining, () {
+        if (mounted && _inForeground) unawaited(controller.refresh());
+      });
+    }
   }
 
   @override
   void dispose() {
+    _programmeLifecycle.dispose();
+    _programmeRefreshTimer?.cancel();
+    _controller?.removeListener(_scheduleProgrammeRefresh);
     _controller?.dispose();
     _preferences.dispose();
     _splashTimer?.cancel();
@@ -196,18 +247,31 @@ class _ConferenceAppState extends State<ConferenceApp> {
       themeMode: _preferences.value.themeMode,
       localizationsDelegates: const [
         AppLocalizations.delegate,
+        NynorskControlFallback<MaterialLocalizations>(
+          GlobalMaterialLocalizations.delegate,
+        ),
+        NynorskControlFallback<CupertinoLocalizations>(
+          GlobalCupertinoLocalizations.delegate,
+        ),
+        NynorskControlFallback<WidgetsLocalizations>(
+          GlobalWidgetsLocalizations.delegate,
+        ),
         GlobalMaterialLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      locale: _defaultLocale,
-      supportedLocales: _releasedLocales,
+      locale: switch (_preferences.value.languageCode) {
+        final code? => Locale(code),
+        null => null,
+      },
+      localeListResolutionCallback: resolveDeviceLocale,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: FutureBuilder(
         future: _initialization,
         builder: (context, snapshot) {
           final strings = AppLocalizations.of(context)!;
           if (_controller case final controller?) {
-            return _ConferenceShell(
+            final shell = _ConferenceShell(
               edition: widget.edition,
               controller: controller,
               backend: _backend,
@@ -215,6 +279,10 @@ class _ConferenceAppState extends State<ConferenceApp> {
               onSettings: (context) => _openSettings(context, controller),
               onOffline: (context) => _openOffline(context, controller),
             );
+            final upgrader = _storeUpgrader;
+            return upgrader == null
+                ? shell
+                : ConferenceUpgradeAlert(upgrader: upgrader, child: shell);
           }
           if (snapshot.connectionState == ConnectionState.done &&
               snapshot.hasError) {
@@ -299,6 +367,9 @@ class _ConferenceShellState extends State<_ConferenceShell> {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final edition = widget.edition;
+    final roomyPage =
+        _destination == _Destination.today ||
+        _destination == _Destination.programme;
     final labels = [
       strings.today,
       strings.programme,
@@ -311,7 +382,15 @@ class _ConferenceShellState extends State<_ConferenceShell> {
       Icons.calendar_month_outlined,
       Icons.person_outline_rounded,
       Icons.menu_book_rounded,
-      Icons.info_outline_rounded,
+      Icons.more_horiz_rounded,
+    ];
+
+    const selectedIcons = [
+      Icons.today,
+      Icons.calendar_month,
+      Icons.person_rounded,
+      Icons.menu_book_rounded,
+      Icons.more_horiz_rounded,
     ];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -321,111 +400,109 @@ class _ConferenceShellState extends State<_ConferenceShell> {
                   : SystemUiOverlayStyle.dark)
               .copyWith(statusBarColor: Colors.transparent),
       child: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: IndexedStack(
-                index: _destination.index,
-                children: [
-                  TodayScreen(
-                    edition: edition,
-                    controller: widget.controller,
-                    onProgramme: () => _openProgramme(savedOnly: false),
-                    onGuide: () =>
-                        setState(() => _destination = _Destination.info),
-                    onMap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const VenueMapsScreen(),
-                      ),
-                    ),
-                    onOffline: () => widget.onOffline(context),
-                  ),
-                  ProgrammeScreen(
-                    key: ValueKey(_filterReset),
-                    edition: edition,
-                    controller: widget.controller,
-                    savedOnly: _savedOnly,
-                    onViewChanged: (value) =>
-                        setState(() => _savedOnly = value),
-                  ),
-                  if (widget.backend case final backend?)
-                    MyKpScreen(
-                      api: backend,
+        body: SpaceBackdrop(
+          brand: edition.brand,
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                key: const Key('conference-content-width'),
+                constraints: BoxConstraints(maxWidth: roomyPage ? 960 : 720),
+                child: IndexedStack(
+                  index: _destination.index,
+                  children: [
+                    TodayScreen(
                       edition: edition,
-                      programme: widget.controller,
-                      active: _destination == _Destination.myKp,
-                      contactsStore: widget.contactsStore,
-                      onSchedule: () => _openProgramme(savedOnly: true),
-                    )
-                  else
-                    _GuidePage(
-                      title: strings.myKp,
-                      children: [
-                        _GuideSection(
-                          icon: Icons.login,
-                          title: strings.signIn,
-                          body: strings.accountBackendUnavailable,
+                      controller: widget.controller,
+                      onProgramme: () => _openProgramme(savedOnly: false),
+                      onSavedProgramme: () => _openProgramme(savedOnly: true),
+                      active: _destination == _Destination.today,
+                      onUpdates: () => openEventUpdates(context),
+                      onMap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const VenueMapsScreen(),
                         ),
-                        TextButton.icon(
-                          onPressed: () => openContactSharing(context),
-                          icon: const Icon(Icons.qr_code),
-                          label: Text(strings.shareMyContact),
-                        ),
-                        if (widget.contactsStore case final store?)
-                          TextButton.icon(
-                            onPressed: () => openSavedContacts(context, store),
-                            icon: const Icon(Icons.contacts_outlined),
-                            label: Text(strings.savedContacts),
-                          ),
-                        Text(
-                          strings.myKpIntro,
-                          style: theme.textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: 16),
-                        FilledButton.tonalIcon(
-                          onPressed: () => _openProgramme(savedOnly: true),
-                          icon: const Icon(Icons.star_outline_rounded),
-                          label: Text(strings.viewSavedProgramme),
-                        ),
-                      ],
+                      ),
+                      onOffline: () => widget.onOffline(context),
                     ),
-                  if (_bookOpened)
-                    const BookScreen()
-                  else
-                    const SizedBox.shrink(),
-                  InformationScreen(
-                    onOffline: () => widget.onOffline(context),
-                    onSettings: () => widget.onSettings(context),
-                  ),
-                ],
+                    ProgrammeScreen(
+                      key: ValueKey(_filterReset),
+                      active: _destination == _Destination.programme,
+                      edition: edition,
+                      controller: widget.controller,
+                      savedOnly: _savedOnly,
+                      onViewChanged: (value) =>
+                          setState(() => _savedOnly = value),
+                    ),
+                    if (widget.backend case final backend?)
+                      MyKpScreen(
+                        api: backend,
+                        edition: edition,
+                        programme: widget.controller,
+                        active: _destination == _Destination.myKp,
+                      )
+                    else
+                      _GuidePage(
+                        title: strings.myKp,
+                        children: [
+                          _GuideSection(
+                            icon: Icons.login,
+                            title: strings.signIn,
+                            body: strings.accountBackendUnavailable,
+                          ),
+                        ],
+                      ),
+                    if (_bookOpened)
+                      const BookScreen()
+                    else
+                      const SizedBox.shrink(),
+                    InformationScreen(
+                      onShareContact: () => openContactSharing(context),
+                      onSavedContacts: switch (widget.contactsStore) {
+                        final store? => () => openSavedContacts(context, store),
+                        null => null,
+                      },
+                      onOffline: () => widget.onOffline(context),
+                      onSettings: () => widget.onSettings(context),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
-        bottomNavigationBar: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Divider(height: 1, thickness: 1),
-            NavigationBar(
-              selectedIndex: _destination.index,
-              labelBehavior: MediaQuery.textScalerOf(context).scale(14) > 17
-                  ? NavigationDestinationLabelBehavior.onlyShowSelected
-                  : NavigationDestinationLabelBehavior.alwaysShow,
-              onDestinationSelected: (index) => setState(() {
-                _destination = _Destination.values[index];
-                if (_destination == _Destination.book) _bookOpened = true;
-              }),
-              destinations: [
-                for (var index = 0; index < labels.length; index++)
-                  NavigationDestination(
-                    icon: Icon(icons[index]),
-                    label: labels[index],
+        bottomNavigationBar: ColoredBox(
+          color: theme.colorScheme.surfaceContainer,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Divider(height: 1, thickness: 1),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: NavigationBar(
+                    selectedIndex: _destination.index,
+                    labelBehavior:
+                        MediaQuery.textScalerOf(context).scale(14) > 17
+                        ? NavigationDestinationLabelBehavior.onlyShowSelected
+                        : NavigationDestinationLabelBehavior.alwaysShow,
+                    onDestinationSelected: (index) => setState(() {
+                      _destination = _Destination.values[index];
+                      if (_destination == _Destination.book) _bookOpened = true;
+                    }),
+                    destinations: [
+                      for (var index = 0; index < labels.length; index++)
+                        NavigationDestination(
+                          icon: Icon(icons[index]),
+                          selectedIcon: Icon(selectedIcons[index]),
+                          label: labels[index],
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

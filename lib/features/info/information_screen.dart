@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../app/edition.dart';
@@ -11,233 +13,173 @@ import '../venue/venue_maps_screen.dart';
 part 'offline_status_screen.dart';
 part 'guide_components.dart';
 part 'guide_topics.dart';
+part 'travel_nearby_screen.dart';
+part 'event_information.dart';
+part 'event_information_content.dart';
 
-const _dsbSource = 'https://www.dsb.dk/en';
 const _practicalSource = 'https://knudepunkt27.dk/practical-info/';
 const _safetySource = 'https://knudepunkt27.dk/safety-and-policies/';
 const _faqSource = 'https://knudepunkt27.dk/faqs/';
+const _organisersSource = 'https://knudepunkt27.dk/about-knudepunkt-2027/';
+const _contactsSource = 'https://knudepunkt27.dk/contact/';
+const _programmeEmail = 'content@knudepunkt27.dk';
 const _organiserEmail = 'info@knudepunkt27.dk';
 const _safetyEmail = 'safe@knudepunkt27.dk';
+const _developerEmail = 'app@notahero.dk';
+const _feedbackSubject = 'Feedback to Knud.app';
 
-class InformationScreen extends StatefulWidget {
+Future<String?> _loadInstalledAppVersion() async {
+  try {
+    final info = await PackageInfo.fromPlatform();
+    final version = info.version.trim();
+    final buildNumber = info.buildNumber.trim();
+    if (version.isEmpty) return null;
+    return buildNumber.isEmpty || version.contains('+')
+        ? version
+        : '$version+$buildNumber';
+  } catch (_) {
+    // Metadata may be unavailable in an embedded or development build.
+    return null;
+  }
+}
+
+Uri _developerMail({bool feedback = false}) => Uri(
+  scheme: 'mailto',
+  path: _developerEmail,
+  // Mail clients expect %20, not the plus signs generated for HTTP forms.
+  query: feedback ? 'subject=${Uri.encodeComponent(_feedbackSubject)}' : null,
+);
+
+class InformationScreen extends StatelessWidget {
   const InformationScreen({
     super.key,
     required this.onSettings,
     required this.onOffline,
+    this.onShareContact,
+    this.onSavedContacts,
   });
 
   final VoidCallback onSettings;
   final VoidCallback onOffline;
-
-  @override
-  State<InformationScreen> createState() => _InformationScreenState();
-}
-
-class _InformationScreenState extends State<InformationScreen> {
-  String _query = '';
+  final VoidCallback? onShareContact;
+  final VoidCallback? onSavedContacts;
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
     final topics = _guideTopics(s);
-    final safety = topics.first;
-    final practicalGuide = _Entry(
-      Icons.menu_book_outlined,
-      s.guideTitle,
-      onTap: () =>
-          _open(context, PracticalGuideScreen(onOffline: widget.onOffline)),
-    );
-    final offline = _Entry(
-      Icons.offline_pin_outlined,
-      s.offlineGuideTitle,
-      onTap: widget.onOffline,
-    );
-    final travel = _topicEntry(context, topics[1]);
-    final contacts = [
-      _topicEntry(
-        context,
-        safety,
-        title: s.guideSafetyTeam,
-        subtitle: _safetyEmail,
-      ),
-      _Entry(
-        Icons.mail_outline,
-        s.guideOrganisers,
-        subtitle: _organiserEmail,
-        onTap: () => _openTopic(context, topics.last),
-      ),
-    ];
-    bool contains(String value) => value.toLowerCase().contains(_query);
-    final showGuide = practicalGuide.matches(_query);
-    final showTravel = travel.matches(_query);
-    final showOffline = offline.matches(_query);
-    final filteredContacts = contacts
-        .where((entry) => entry.matches(_query))
-        .toList();
-    final matchingTopics = _query.isEmpty
-        ? <_Entry>[]
-        : [
-            if ([
-              s.offlineVenueMaps,
-              s.venueName,
-              s.venueAddress,
-            ].join(' ').toLowerCase().contains(_query))
-              _Entry(
-                Icons.map_outlined,
-                s.offlineVenueMaps,
-                accent: true,
-                onTap: () => _openMaps(context),
-              ),
-            for (final topic in topics.skip(2))
-              if (topic.matches(_query)) _topicEntry(context, topic),
-          ];
-    final showAbout = contains(
-      [s.guideAbout, s.developmentCredit, s.guideLicences].join(' '),
-    );
     return ListView(
       key: const PageStorageKey('info'),
       children: [
-        _GuideHeader(
-          title: s.infoGuideTitle,
-          searchHint: s.guideInfoSearchHint,
-          onSearch: (value) => setState(() => _query = value),
-          action: IconButton(
-            tooltip: s.settings,
-            onPressed: widget.onSettings,
-            icon: const Icon(Icons.settings_outlined),
-          ),
-        ),
+        _GuideHeader(title: s.info),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (showGuide) ...[
-                _EntryGroup(entries: [practicalGuide]),
-                const SizedBox(height: 24),
-              ],
-              if (showTravel) ...[
-                _Section(title: s.guideVenuesTravel, entries: [travel]),
-                const SizedBox(height: 24),
-              ],
-              if (filteredContacts.isNotEmpty) ...[
+              _SafetyBanner(
+                title: s.guideSafetyOnSite,
+                entries: [
+                  _topicEntry(
+                    context,
+                    _Topic(
+                      s.guideSafetyHosts,
+                      Icons.health_and_safety_outlined,
+                      s.guideSafetyHostsDetails,
+                      _safetySource,
+                      email: _safetyEmail,
+                    ),
+                  ),
+                  _topicEntry(
+                    context,
+                    _Topic(
+                      s.guideQuietSpaces,
+                      Icons.volume_off_outlined,
+                      s.guideQuietSpacesDetails,
+                      null,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _EntryGroup(
+                entries: [
+                  _Entry(
+                    Icons.map_outlined,
+                    s.offlineVenueMaps,
+                    accent: true,
+                    onTap: () => _openMaps(context),
+                  ),
+                  _Entry(
+                    Icons.directions_outlined,
+                    s.travelNearby,
+                    onTap: () => _open(context, const _TravelNearbyScreen()),
+                  ),
+                  _topicEntry(context, topics[1]),
+                  _topicEntry(context, topics[0]),
+                  _Entry(
+                    Icons.offline_pin_outlined,
+                    s.offlineGuideTitle,
+                    onTap: onOffline,
+                  ),
+                ],
+              ),
+              if (onShareContact != null || onSavedContacts != null) ...[
+                const SizedBox(height: 20),
                 _Section(
-                  title: s.guideEventContacts,
-                  entries: filteredContacts,
+                  title: s.guideSocialTools,
+                  entries: [
+                    if (onShareContact case final open?)
+                      _Entry(
+                        Icons.contact_page_outlined,
+                        s.shareMyContact,
+                        onTap: open,
+                      ),
+                    if (onSavedContacts case final open?)
+                      _Entry(
+                        Icons.contacts_outlined,
+                        s.savedContacts,
+                        onTap: open,
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 24),
               ],
-              if (matchingTopics.isNotEmpty) ...[
-                _Section(title: s.guideTitle, entries: matchingTopics),
-                const SizedBox(height: 24),
-              ],
-              if (showOffline) ...[
-                _EntryGroup(entries: [offline]),
-                const SizedBox(height: 24),
-              ],
-              if (showAbout) _AboutCard(strings: s),
-              if (!showAbout &&
-                  !showGuide &&
-                  !showTravel &&
-                  !showOffline &&
-                  filteredContacts.isEmpty &&
-                  matchingTopics.isEmpty)
-                Text(s.emptyGuide),
+              const SizedBox(height: 20),
+              _Section(
+                title: s.guideEventContacts,
+                entries: [
+                  _Entry(
+                    Icons.groups_outlined,
+                    s.guideOrganisers,
+                    onTap: () => _open(context, const _OrganisersScreen()),
+                  ),
+                  _Entry(
+                    Icons.support_agent,
+                    s.guideInformationDeskFaq,
+                    onTap: () => _open(context, const _DeskScreen()),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              _EntryGroup(
+                entries: [
+                  _Entry(
+                    Icons.notifications_none,
+                    s.guideEventUpdates,
+                    onTap: () => openEventUpdates(context),
+                  ),
+                  _Entry(
+                    Icons.settings_outlined,
+                    s.settings,
+                    onTap: onSettings,
+                    key: const Key('info-settings'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       ],
-    );
-  }
-}
-
-class PracticalGuideScreen extends StatefulWidget {
-  const PracticalGuideScreen({super.key, required this.onOffline});
-
-  final VoidCallback onOffline;
-
-  @override
-  State<PracticalGuideScreen> createState() => _PracticalGuideScreenState();
-}
-
-class _PracticalGuideScreenState extends State<PracticalGuideScreen> {
-  String _query = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppLocalizations.of(context)!;
-    final topics = _guideTopics(s);
-    final safety = topics.first;
-    final maps = _Entry(
-      Icons.map_outlined,
-      s.offlineVenueMaps,
-      hint: s.venueAddress,
-      accent: true,
-      onTap: () => _openMaps(context),
-    );
-    final dsb = _Entry(
-      Icons.train_outlined,
-      s.guideDsb,
-      hint: 'DSB',
-      external: true,
-      onTap: () => _launchGuideLink(context, Uri.parse(_dsbSource)),
-    );
-    final entries = [
-      if (maps.matches(_query)) maps,
-      if (topics[1].matches(_query)) _topicEntry(context, topics[1]),
-      if (dsb.matches(_query)) dsb,
-      for (final topic in topics.skip(2))
-        if (topic.matches(_query)) _topicEntry(context, topic),
-    ];
-    final showSafety = safety.matches(_query);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.guideTitle),
-        backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              children: [
-                _GuideHeader(
-                  searchHint: s.guideIndexSearchHint,
-                  onSearch: (value) => setState(() => _query = value),
-                  action: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                      onPressed: widget.onOffline,
-                      icon: const Icon(Icons.offline_pin_outlined),
-                      label: Text(s.guideOfflineReady),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (showSafety) ...[
-                        _SafetyBanner(
-                          entry: _topicEntry(
-                            context,
-                            safety,
-                            subtitle: s.guideSafetyOffline,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      if (entries.isNotEmpty) _EntryGroup(entries: entries),
-                      if (!showSafety && entries.isEmpty) Text(s.emptyGuide),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

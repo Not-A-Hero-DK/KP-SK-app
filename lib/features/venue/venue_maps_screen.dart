@@ -123,24 +123,7 @@ class _VenueMapsScreenState extends State<VenueMapsScreen> {
     return Scaffold(
       appBar: AppBar(
         backgroundColor: roles.surfaceContainerLow,
-        leadingWidth: 96,
-        leading: TextButton.icon(
-          icon: const Icon(Icons.arrow_back),
-          label: Text(strings.info),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 16),
-            child: Text(
-              strings.venueOfflineMap,
-              style: theme.textTheme.labelLarge?.copyWith(
-                fontFamily: 'monospace',
-                color: roles.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
+        title: Text(strings.offlineVenueMaps),
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1),
@@ -212,7 +195,7 @@ class _VenueMapsScreenState extends State<VenueMapsScreen> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           spacing: 8,
                           children: [
-                            FilledButton.tonalIcon(
+                            OutlinedButton.icon(
                               onPressed: () => _openFullscreen(bytes, label),
                               icon: const Icon(Icons.fullscreen),
                               label: Text(strings.venueFullscreen),
@@ -228,6 +211,10 @@ class _VenueMapsScreenState extends State<VenueMapsScreen> {
                           margin: EdgeInsets.zero,
                           clipBehavior: Clip.antiAlias,
                           color: roles.surfaceContainerLowest,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(color: roles.outlineVariant),
+                          ),
                           child: Padding(
                             padding: const EdgeInsets.all(10),
                             child: AspectRatio(
@@ -240,6 +227,13 @@ class _VenueMapsScreenState extends State<VenueMapsScreen> {
                                 onTap: () => _openFullscreen(bytes, label),
                               ),
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          strings.venueMapZoomHint,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: roles.onSurfaceVariant,
                           ),
                         ),
                       ],

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/features/account/my_kp_screen.dart';
@@ -29,7 +30,6 @@ void main() {
             edition: ConferenceEdition.kp2027,
             programme: programme,
             active: active.value,
-            onSchedule: () {},
           ),
         ),
       ),
@@ -66,7 +66,6 @@ void main() {
           edition: ConferenceEdition.kp2027,
           programme: programme,
           active: true,
-          onSchedule: () {},
         ),
       ),
     );
@@ -86,30 +85,152 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'signed-out My KP keeps sign-in accessible without a schedule shortcut',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final api = _AccountApi()..expired = true;
+      final programme = ProgrammeController([], _Favourites(), {});
+      addTearDown(programme.dispose);
+      await tester.pumpWidget(
+        _app(
+          MyKpScreen(
+            api: api,
+            edition: ConferenceEdition.kp2027,
+            programme: programme,
+            active: true,
+          ),
+          dark: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('My schedule (0 saved)'), findsNothing);
+      final passwordVisibility = find.byTooltip('Show password');
+      await tester.ensureVisible(passwordVisibility);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<EditableText>(find.byType(EditableText))
+            .last
+            .obscureText,
+        isTrue,
+      );
+      await tester.tap(passwordVisibility);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Hide password'), findsOneWidget);
+      expect(
+        tester
+            .widgetList<EditableText>(find.byType(EditableText))
+            .last
+            .obscureText,
+        isFalse,
+      );
+      await tester.ensureVisible(find.text('Sign in to My KP'));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('purchase titles get a full line above right-aligned status', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = _AccountApi()..longPurchases = true;
+    final programme = ProgrammeController([], _Favourites(), {});
+    addTearDown(programme.dispose);
+    await tester.pumpWidget(
+      _app(
+        MyKpScreen(
+          api: api,
+          edition: ConferenceEdition.kp2027,
+          programme: programme,
+          active: true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ticket = find.text('Standard Ticket 1 of 3 with a very long name');
+    final addon = find.text('Conference book');
+    for (final (title, state) in [(ticket, 'Paid'), (addon, 'Unassigned')]) {
+      final tag = find.text(state);
+      final text = tester.widget<Text>(title);
+      expect(text.maxLines, 1);
+      expect(text.overflow, TextOverflow.ellipsis);
+      expect(text.semanticsLabel, text.data);
+      expect(tester.getRect(title).width, greaterThan(250));
+      expect(
+        tester.getTopLeft(tag).dy,
+        greaterThan(tester.getTopLeft(title).dy),
+      );
+      expect(tester.getCenter(tag).dx, greaterThan(tester.getCenter(title).dx));
+    }
+    expect(find.text('My schedule (0 saved)'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('contact editor and QR show only details chosen for sharing', (
     tester,
   ) async {
     await tester.pumpWidget(_app(const ContactShareScreen(), dark: true));
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Display name'),
-      'Nordic Tester',
-    );
-    await tester.tap(find.widgetWithText(SwitchListTile, 'Discord'));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Discord'),
-      '@example',
-    );
     final list = find.descendant(
       of: find.byType(ListView),
       matching: find.byType(Scrollable),
     );
+    final name = find.widgetWithText(TextFormField, 'Name to display');
+    await tester.scrollUntilVisible(name, 100, scrollable: list.first);
+    await tester.enterText(name, 'Nordic Tester');
+    final editEmail = find.byKey(const Key('edit-contact-value-email'));
+    await tester.scrollUntilVisible(editEmail, 100, scrollable: list.first);
+    await tester.tap(editEmail);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('edit-share-field-email')),
+      'local@example.test',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Switch>(find.byKey(const Key('share-field-email'))).value,
+      isFalse,
+    );
+    final discord = find.byKey(const Key('share-field-discord'));
+    await tester.scrollUntilVisible(discord, 100, scrollable: list.first);
+    await tester.tap(discord);
+    await tester.pumpAndSettle();
+    final discordField = find.byKey(const Key('edit-share-field-discord'));
+    await tester.enterText(discordField, '@example');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(discordField, findsNothing);
+    expect(tester.widget<Switch>(discord).value, isTrue);
+    expect(find.text('@example'), findsOneWidget);
+    await tester.tap(discord);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(discord).value, isFalse);
+    await tester.tap(discord);
+    await tester.pumpAndSettle();
+    expect(discordField, findsNothing);
+    expect(tester.widget<Switch>(discord).value, isTrue);
+    await tester.tap(find.byKey(const Key('edit-contact-value-discord')));
+    await tester.pumpAndSettle();
+    await tester.enterText(discordField, '@unsaved');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.text('@example'), findsOneWidget);
+    expect(find.text('@unsaved'), findsNothing);
+    final allow = find.byKey(const Key('allow-contact-resharing'));
+    await tester.scrollUntilVisible(allow, 100, scrollable: list.first);
+    expect(tester.widget<SwitchListTile>(allow).value, isFalse);
+    await tester.tap(allow);
+    await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
       find.text('Show QR code'),
       150,
       scrollable: list.first,
     );
-    expect(find.text('Discord: @example'), findsOneWidget);
     await tester.tap(find.text('Show QR code'));
     await tester.pumpAndSettle();
 
@@ -119,10 +240,57 @@ void main() {
     expect(find.text('Nordic Tester'), findsOneWidget);
     expect(find.textContaining('Email:'), findsNothing);
     expect(find.textContaining('Phone:'), findsNothing);
+    expect(
+      parseContactVCard(await _copyQrCard(tester))!.allowResharing,
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('saved directory filters supported platforms on a narrow phone', (
+  testWidgets('oversized contact QR is blocked without losing values', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const ContactShareScreen()));
+    final list = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    final name = find.widgetWithText(TextFormField, 'Name to display');
+    await tester.scrollUntilVisible(name, 100, scrollable: list.first);
+    await tester.enterText(name, List.filled(80, 'a').join());
+    for (final field in ['email', 'phone', 'discord']) {
+      final toggle = find.byKey(Key('share-field-$field'));
+      await tester.scrollUntilVisible(toggle, 100, scrollable: list.first);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(Key('edit-share-field-$field')),
+        List.filled(180, 'x').join(),
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+    final showQr = find.widgetWithText(FilledButton, 'Show QR code');
+    await tester.scrollUntilVisible(showQr, 150, scrollable: list.first);
+    expect(tester.widget<FilledButton>(showQr).onPressed, isNull);
+    expect(find.byType(QrImageView), findsNothing);
+    await tester.drag(list.first, const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'This QR is too crowded. Shorten a value or switch off a field.',
+      ),
+      findsOneWidget,
+    );
+    final discord = find.byKey(const Key('share-field-discord'));
+    await tester.scrollUntilVisible(discord, 100, scrollable: list.first);
+    await tester.tap(discord);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(showQr, 150, scrollable: list.first);
+    expect(tester.widget<FilledButton>(showQr).onPressed, isNotNull);
+  });
+
+  testWidgets('contact search matches a handle on a narrow phone', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(320, 740));
@@ -137,16 +305,265 @@ void main() {
       _app(SavedContactsScreen(store: store), dark: true),
     );
     await tester.pumpAndSettle();
-    expect(find.text('All (2)'), findsOneWidget);
-    final discord = find.widgetWithText(ChoiceChip, 'Discord');
-    await tester.ensureVisible(discord);
-    await tester.pumpAndSettle();
-    await tester.tap(discord);
+    expect(find.text('Scan QR code'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '@bjorn');
     await tester.pumpAndSettle();
     expect(find.text('Ada'), findsNothing);
     expect(find.text('Bjørn'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('scanning saves locally, deduplicates and never opens a link', (
+    tester,
+  ) async {
+    final store = _Contacts([]);
+    final opened = <Uri>[];
+    var payload = 'https://example.test/not-a-contact';
+    await tester.pumpWidget(
+      _app(
+        SavedContactsScreen(
+          store: store,
+          scan: (_) async => payload,
+          openLink: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scan = find.text('Scan QR code');
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(store.contacts, isEmpty);
+    expect(opened, isEmpty);
+
+    payload = buildContactVCard('Ada', {
+      ContactField.email: 'ada@example.test',
+      ContactField.phone: '+4512345678',
+      ContactField.discord: 'ada_knudepunkt',
+    });
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(store.contacts.single.name, 'Ada');
+    expect(find.text('Scan successful'), findsOneWidget);
+    expect(find.text('Saved Ada to your contacts.'), findsOneWidget);
+    expect(find.text('Share contact'), findsNothing);
+    expect(opened, isEmpty);
+    expect(find.text('ada_knudepunkt'), findsOneWidget);
+    expect(find.textContaining('Add by Username'), findsOneWidget);
+    await tester.tap(find.text('ada@example.test'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+4512345678'));
+    await tester.pumpAndSettle();
+    expect(opened.map((uri) => uri.toString()), [
+      'mailto:ada@example.test',
+      'tel:+4512345678',
+    ]);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(store.contacts, hasLength(1));
+
+    await tester.tap(find.byTooltip('Remove saved contact'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove saved contact'));
+    await tester.pumpAndSettle();
+    expect(store.contacts, isEmpty);
+  });
+
+  testWidgets(
+    'private notes save after scanning, survive reopening and clear',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final store = _Contacts([]);
+      final payload = buildContactVCard('Ada', {
+        ContactField.discord: 'ada_kp',
+      });
+      Widget screen() => _app(
+        SavedContactsScreen(store: store, scan: (_) async => payload),
+        dark: true,
+      );
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await tap(find.text('Scan QR code'));
+      expect(find.text('Add note'), findsOneWidget);
+      expect(store.contacts.single.note, isEmpty);
+      await tap(find.text('Add note'));
+      final noteField = find.byKey(const Key('private-contact-note-field'));
+      const note = 'Met during the writing workshop.\nSend the link later.';
+      await tester.enterText(noteField, note);
+      await tap(find.text('Save note'));
+      expect(store.contacts.single.note, note);
+      expect(find.text(note), findsOneWidget);
+      expect(
+        buildContactVCard(
+          store.contacts.single.name,
+          store.contacts.single.fields,
+        ),
+        isNot(contains('writing workshop')),
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.contacts = [
+        for (final saved in store.contacts)
+          SavedContact.fromJson(saved.toJson()),
+      ];
+      await tester.pumpWidget(screen());
+      await tester.pumpAndSettle();
+      await tap(find.text('Ada'));
+      expect(find.text(note), findsOneWidget);
+      await tap(find.text('Edit note'));
+      await tester.enterText(noteField, 'Discard this.');
+      await tap(find.text('Cancel'));
+      expect(find.text(note), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tap(find.text('Scan QR code'));
+      expect(store.contacts, hasLength(1));
+      expect(find.text(note), findsOneWidget);
+      await tap(find.text('Edit note'));
+      await tester.enterText(noteField, '');
+      await tap(find.text('Save note'));
+      expect(store.contacts.single.note, isEmpty);
+      expect(find.text('Add note'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'opt-in forwarding defaults off and never shares the private note',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final peter = SavedContact(
+        'Peter',
+        {
+          ContactField.email: 'peter@example.test',
+          ContactField.phone: '+4500000123',
+          ContactField.discord: 'peter_demo',
+          ContactField.website:
+              'https://example.test/a-long-conference-profile',
+        },
+        note: 'Private follow-up',
+        allowResharing: true,
+      );
+      final store = _Contacts([peter]);
+      var payload = '';
+      await tester.pumpWidget(
+        _app(SavedContactsScreen(store: store, scan: (_) async => payload)),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Peter'));
+      await tester.pumpAndSettle();
+      expect(find.text('This contact allowed re-sharing.'), findsOneWidget);
+      await tester.tap(find.text('Share contact'));
+      await tester.pumpAndSettle();
+      expect(find.byType(QrImageView), findsOneWidget);
+      final qr = find.byType(QrImageView);
+      final further = find.byKey(const Key('allow-further-contact-sharing'));
+      final preview = find.text('Recipient sees');
+      expect(find.text('Copy contact card'), findsNothing);
+      expect(further.hitTestable(), findsOneWidget);
+      expect(preview.hitTestable(), findsOneWidget);
+      expect(
+        find
+            .textContaining(
+              'https://example.test/a-long-conference-profile',
+              findRichText: true,
+            )
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        tester.getBottomLeft(qr).dy,
+        lessThan(tester.getTopLeft(further).dy),
+      );
+      expect(
+        tester.getBottomLeft(further).dy,
+        lessThan(tester.getTopLeft(preview).dy),
+      );
+      expect(tester.getSize(qr).width, closeTo(212, 1));
+      payload = tester
+          .widget<ContactQrDisplay>(find.byType(ContactQrDisplay))
+          .data!;
+      final forwarded = parseContactVCard(payload)!;
+      expect(forwarded.name, peter.name);
+      expect(forwarded.fields, peter.fields);
+      expect(forwarded.allowResharing, isFalse);
+      expect(payload, isNot(contains('Private follow-up')));
+      await tester.tap(further);
+      await tester.pumpAndSettle();
+      expect(
+        parseContactVCard(
+          tester.widget<ContactQrDisplay>(find.byType(ContactQrDisplay)).data!,
+        )!.allowResharing,
+        isTrue,
+      );
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Scan QR code'));
+      await tester.pumpAndSettle();
+      expect(find.text('Scan successful'), findsOneWidget);
+      expect(find.text('Share contact'), findsNothing);
+      expect(store.contacts.single.note, peter.note);
+      expect(store.contacts.single.allowResharing, isFalse);
+    },
+  );
+
+  testWidgets('saved directory stays readable and centered on a wide screen', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final store = _Contacts([
+      SavedContact('Ada', {ContactField.email: 'ada@example.test'}),
+    ]);
+    await tester.pumpWidget(_app(SavedContactsScreen(store: store)));
+    await tester.pumpAndSettle();
+
+    final search = tester.getRect(find.byType(TextField));
+    final directory = tester.getRect(find.byType(Card).last);
+    expect(search.width, lessThanOrEqualTo(650));
+    expect(directory.width, lessThanOrEqualTo(650));
+    expect(search.center.dx, closeTo(720, 1));
+    expect(directory.center.dx, closeTo(720, 1));
+    expect(find.text('Ada'), findsOneWidget);
+  });
+}
+
+Future<String> _copyQrCard(WidgetTester tester) async {
+  String? copied;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+    if (call.method == 'Clipboard.setData') {
+      copied = (call.arguments as Map)['text'] as String;
+    }
+    return null;
+  });
+  try {
+    final copy = find.text('Copy contact card');
+    await tester.scrollUntilVisible(copy, 150);
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    return copied!;
+  } finally {
+    messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+  }
 }
 
 Widget _app(Widget child, {bool dark = false}) => MaterialApp(
@@ -161,6 +578,7 @@ Widget _app(Widget child, {bool dark = false}) => MaterialApp(
 class _AccountApi implements ConferenceApi {
   bool expired = false;
   bool unavailable = false;
+  bool longPurchases = false;
 
   @override
   String get programmeSource => 'https://example.test';
@@ -176,9 +594,16 @@ class _AccountApi implements ConferenceApi {
           },
           'programme_items': <Object>[],
           'tickets': [
-            {'name': 'Test badge', 'participant_name': 'Alex Larsen'},
+            {
+              'name': longPurchases
+                  ? 'Standard Ticket 1 of 3 with a very long name'
+                  : 'Test badge',
+              'participant_name': 'Alex Larsen',
+            },
           ],
-          'addons': <Object>[],
+          'addons': [
+            if (longPurchases) {'name': 'Conference book'},
+          ],
         });
 
   @override

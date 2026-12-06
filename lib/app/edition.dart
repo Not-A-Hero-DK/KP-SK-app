@@ -1,13 +1,55 @@
 import 'package:material_ui/material_ui.dart';
 
+// Edition colours live here; component roles are derived in theme().
+class ConferenceBrand {
+  const ConferenceBrand({
+    required this.navy,
+    required this.blue,
+    required this.muted,
+    required this.red,
+    required this.black,
+    required this.white,
+    this.areaTints = const {},
+    this.spaceArtwork = false,
+    this.darkFocusColour,
+  });
+
+  static const kp27 = ConferenceBrand(
+    navy: Color(0xff000d2a),
+    blue: Color(0xff256292),
+    muted: Color(0xff698ca7),
+    red: Color(0xffff0000),
+    black: Color(0xff000000),
+    white: Color(0xffffffff),
+    areaTints: kp27AreaTints,
+    spaceArtwork: true,
+    darkFocusColour: Color(0xff7bb3e0),
+  );
+
+  // Official programme page Area card colours (light values).
+  static const kp27AreaTints = <String, Color>{
+    'recreational': Color(0xffddcce2),
+    'operation': Color(0xfff3b0b0),
+    'engineering': Color(0xffc7e9c5),
+    'navigation': Color(0xfff5eac1),
+    'research': Color(0xffc0d8e9),
+  };
+
+  final Color navy, blue, muted, red, black, white;
+  final Map<String, Color> areaTints;
+  final bool spaceArtwork;
+  final Color? darkFocusColour;
+}
+
 abstract final class StitchType {
-  static const displayFamily = 'Crimson Pro';
-  static const textFamily = 'Lato';
-  static const monoFamily = 'Source Code Pro';
+  static const displayFamily = 'Exo 2';
+  static const textFamily = 'Montserrat';
+  static const monoFamily = 'Montserrat';
 
   static TextStyle mono(TextStyle? base) =>
       (base ?? const TextStyle()).copyWith(
         fontFamily: monoFamily,
+        fontFeatures: const [FontFeature.tabularFigures()],
         fontSize: 13,
         height: 18 / 13,
         fontWeight: FontWeight.w500,
@@ -16,13 +58,19 @@ abstract final class StitchType {
 }
 
 class ConferenceAppearance extends ThemeExtension<ConferenceAppearance> {
-  const ConferenceAppearance({required this.colourBlind});
+  const ConferenceAppearance({
+    required this.colourBlind,
+    this.brand = ConferenceBrand.kp27,
+  });
 
   final bool colourBlind;
+  final ConferenceBrand brand;
 
   @override
-  ConferenceAppearance copyWith({bool? colourBlind}) =>
-      ConferenceAppearance(colourBlind: colourBlind ?? this.colourBlind);
+  ConferenceAppearance copyWith({bool? colourBlind}) => ConferenceAppearance(
+    colourBlind: colourBlind ?? this.colourBlind,
+    brand: brand,
+  );
 
   @override
   ConferenceAppearance lerp(ConferenceAppearance? other, double t) =>
@@ -32,7 +80,7 @@ class ConferenceAppearance extends ThemeExtension<ConferenceAppearance> {
 class ConferenceEdition {
   const ConferenceEdition({
     required this.year,
-    required this.knudepunktAccent,
+    this.brand = ConferenceBrand.kp27,
     required this.eventTimeOffset,
     this.eventStartsOn,
     this.eventEndsBefore,
@@ -40,7 +88,7 @@ class ConferenceEdition {
 
   static const kp2027 = ConferenceEdition(
     year: 2027,
-    knudepunktAccent: Color(0xff820012),
+
     // KP27 takes place before Denmark's daylight-saving change.
     // A live feed should provide a timezone ID for edition-wide conversion.
     eventTimeOffset: Duration(hours: 1),
@@ -49,7 +97,7 @@ class ConferenceEdition {
   );
 
   final int year;
-  final Color knudepunktAccent;
+  final ConferenceBrand brand;
   final Duration eventTimeOffset;
   final ({int month, int day})? eventStartsOn;
   final ({int month, int day})? eventEndsBefore;
@@ -105,10 +153,36 @@ class ConferenceEdition {
         family: StitchType.displayFamily,
         spacing: -.25,
       ),
-      headlineLarge: style(base.headlineLarge, 24, 30, bold, spacing: -.2),
-      headlineMedium: style(base.headlineMedium, 24, 30, bold, spacing: -.2),
-      headlineSmall: style(base.headlineSmall, 20, 26, bold),
-      titleLarge: style(base.titleLarge, 18, 24, bold),
+      headlineLarge: style(
+        base.headlineLarge,
+        24,
+        30,
+        bold,
+        family: StitchType.displayFamily,
+        spacing: -.2,
+      ),
+      headlineMedium: style(
+        base.headlineMedium,
+        24,
+        30,
+        bold,
+        family: StitchType.displayFamily,
+        spacing: -.2,
+      ),
+      headlineSmall: style(
+        base.headlineSmall,
+        20,
+        26,
+        bold,
+        family: StitchType.displayFamily,
+      ),
+      titleLarge: style(
+        base.titleLarge,
+        18,
+        24,
+        bold,
+        family: StitchType.displayFamily,
+      ),
       titleMedium: style(base.titleMedium, 16, 22, bold, spacing: .1),
       titleSmall: style(base.titleSmall, 14, 20, bold, spacing: .1),
       bodyLarge: style(base.bodyLarge, 16, 24, regular, spacing: .1),
@@ -122,54 +196,66 @@ class ConferenceEdition {
 
   ThemeData theme(Brightness brightness, {bool colourBlind = false}) {
     final dark = brightness == Brightness.dark;
-    Color token(int light, int night) => Color(dark ? night : light);
-    final standard =
+    final ink = dark ? brand.white : brand.navy;
+    final paper = dark ? brand.navy : brand.white;
+    Color tint(Color colour, double amount) =>
+        Color.lerp(paper, colour, amount)!;
+    final emphasis = dark
+        ? tint(brand.muted, colourBlind ? .15 : .40)
+        : tint(brand.blue, colourBlind ? .14 : .18);
+    final primary = dark
+        ? Color.lerp(brand.muted, brand.white, colourBlind ? .55 : .32)!
+        : Color.lerp(brand.blue, brand.black, colourBlind ? .20 : 0)!;
+    final error = dark
+        ? Color.lerp(brand.red, brand.white, .65)!
+        : Color.lerp(brand.red, brand.black, .32)!;
+    final scheme =
         ColorScheme.fromSeed(
-          seedColor: knudepunktAccent,
+          seedColor: brand.blue,
           brightness: brightness,
         ).copyWith(
-          primary: dark ? const Color(0xffffb3ae) : knudepunktAccent,
-          onPrimary: token(0xffffffff, 0xff68000c),
-          primaryContainer: token(0xffffedeb, 0xff410005),
-          onPrimaryContainer: token(0xff410005, 0xffffdad7),
-          secondary: dark ? const Color(0xff8dd3d2) : const Color(0xff1b6969),
-          onSecondary: token(0xffffffff, 0xff003737),
-          secondaryContainer: token(0xffa8efee, 0xff005a5a),
-          onSecondaryContainer: token(0xff003737, 0xffa8efee),
-          surface: token(0xfffff8f5, 0xff18120d),
-          surfaceDim: token(0xffe4d8cf, 0xff18120d),
-          surfaceBright: token(0xfffff8f5, 0xff3f3832),
-          surfaceContainerLowest: token(0xffffffff, 0xff120d08),
-          surfaceContainerLow: token(0xfffef1e8, 0xff201a15),
-          surfaceContainer: token(0xfff9ebe2, 0xff251e19),
-          surfaceContainerHigh: token(0xfff3e6dd, 0xff2f2923),
-          surfaceContainerHighest: token(0xffede0d7, 0xff3b332d),
-          onSurface: token(0xff201a15, 0xffede0d7),
-          onSurfaceVariant: token(0xff5a413f, 0xffd0c4bc),
-          outline: token(0xff8e706e, 0xffa98987),
-          outlineVariant: token(0xffe2bebc, 0xff5a413f),
-          error: token(0xffba1a1a, 0xffffb4ab),
-          onError: token(0xffffffff, 0xff690004),
-          errorContainer: token(0xffffdad5, 0xff930009),
-          onErrorContainer: token(0xff930009, 0xffffdad5),
+          primary: primary,
+          onPrimary: paper,
+          primaryContainer: emphasis,
+          onPrimaryContainer: ink,
+          secondary: dark ? primary : brand.blue,
+          onSecondary: paper,
+          secondaryContainer: tint(brand.muted, .18),
+          onSecondaryContainer: ink,
+          surface: paper,
+          surfaceDim: tint(brand.muted, dark ? 0 : .18),
+          surfaceBright: tint(brand.muted, dark ? .27 : 0),
+          surfaceContainerLowest: paper,
+          surfaceContainerLow: tint(brand.muted, dark ? .08 : .055),
+          surfaceContainer: tint(brand.muted, dark ? .12 : .085),
+          surfaceContainerHigh: tint(brand.muted, dark ? .18 : .12),
+          surfaceContainerHighest: tint(brand.muted, dark ? .24 : .17),
+          onSurface: ink,
+          onSurfaceVariant: Color.lerp(ink, brand.muted, .32)!,
+          outline: Color.lerp(ink, brand.muted, .67)!,
+          outlineVariant: tint(brand.muted, dark ? .42 : .36),
+          error: error,
+          onError: paper,
+          errorContainer: tint(brand.red, dark ? .25 : .10),
+          onErrorContainer: ink,
         );
-    final scheme = colourBlind
-        ? standard.copyWith(
-            primary: token(0xff004488, 0xff88ccee),
-            onPrimary: token(0xffffffff, 0xff002a45),
-            primaryContainer: token(0xffe0eeff, 0xff0a3656),
-            onPrimaryContainer: token(0xff00264d, 0xffd6eeff),
-            error: token(0xff991155, 0xffff88bb),
-            onError: token(0xffffffff, 0xff4d0025),
-            errorContainer: token(0xffffdceb, 0xff7a0038),
-            onErrorContainer: token(0xff52002a, 0xffffdceb),
-          )
-        : standard;
+    final focusColour = dark
+        ? brand.darkFocusColour ?? scheme.primary
+        : brand.blue;
+    final focusSide = WidgetStateProperty.resolveWith<BorderSide?>(
+      (states) =>
+          !states.contains(WidgetState.disabled) &&
+              states.contains(WidgetState.focused)
+          ? BorderSide(width: 3, color: focusColour)
+          : null,
+    );
     final base = ThemeData(
       colorScheme: scheme,
       fontFamily: StitchType.textFamily,
       useMaterial3: true,
-      extensions: [ConferenceAppearance(colourBlind: colourBlind)],
+      extensions: [
+        ConferenceAppearance(colourBlind: colourBlind, brand: brand),
+      ],
     );
     return base.copyWith(
       appBarTheme: AppBarTheme(
@@ -186,32 +272,59 @@ class ConferenceEdition {
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
+        style:
+            FilledButton.styleFrom(
+              foregroundColor: brand.white,
+              disabledForegroundColor: scheme.onSurfaceVariant,
+              overlayColor: Colors.transparent,
+              minimumSize: const Size(48, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ).copyWith(
+              backgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.disabled)) {
+                  return scheme.surfaceContainerHighest;
+                }
+                // Keep the original bright red for accents. Its white-text
+                // contrast is too low for the filled button's regular label.
+                final shade = states.contains(WidgetState.pressed)
+                    ? .34
+                    : states.contains(WidgetState.hovered)
+                    ? .26
+                    : .20;
+                return Color.lerp(brand.red, brand.black, shade);
+              }),
+              side: focusSide,
+            ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(48, 48),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        ),
+        ).copyWith(side: focusSide),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom().copyWith(side: focusSide),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: scheme.surfaceContainer,
         elevation: 0,
         height: 56,
-        indicatorColor: Colors.transparent,
+        indicatorColor: scheme.primary,
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
             size: 22,
             color: states.contains(WidgetState.selected)
-                ? scheme.primary
+                ? scheme.onPrimary
                 : scheme.onSurfaceVariant,
           ),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => _textTheme(base.textTheme).labelSmall?.copyWith(
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w700
+                : FontWeight.w500,
             color: states.contains(WidgetState.selected)
                 ? scheme.primary
                 : scheme.onSurfaceVariant,

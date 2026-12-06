@@ -1,100 +1,40 @@
 part of 'information_screen.dart';
 
-class _GuideHeader extends StatefulWidget {
-  const _GuideHeader({
-    this.title,
-    required this.searchHint,
-    required this.onSearch,
-    this.action,
-  });
-
-  final String? title;
-  final String searchHint;
-  final ValueChanged<String> onSearch;
-  final Widget? action;
-
-  @override
-  State<_GuideHeader> createState() => _GuideHeaderState();
-}
-
-class _GuideHeaderState extends State<_GuideHeader> {
-  final _text = TextEditingController();
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
+class _GuideHeader extends StatelessWidget {
+  const _GuideHeader({required this.title});
+  final String title;
 
   @override
   Widget build(BuildContext context) {
-    final s = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final c = theme.colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
-        border: Border(bottom: BorderSide(color: c.outlineVariant)),
+        color: theme.colorScheme.surfaceContainerLow,
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
       ),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (widget.title case final title?)
-              Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(title, style: theme.textTheme.headlineMedium),
-                    ),
-                  ),
-                  ?widget.action,
-                ],
-              )
-            else if (widget.action != null)
-              widget.action!,
-            const SizedBox(height: 10),
             Semantics(
-              label: s.searchGuide,
-              child: TextField(
-                key: const ValueKey('guide-search'),
-                controller: _text,
-                onChanged: (value) {
-                  setState(() {});
-                  widget.onSearch(value.trim().toLowerCase());
-                },
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                  hintText: widget.searchHint,
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _text.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: s.clearGuideSearch,
-                          onPressed: () {
-                            setState(_text.clear);
-                            widget.onSearch('');
-                          },
-                          icon: const Icon(Icons.close),
-                        ),
-                  filled: true,
-                  fillColor: c.brightness == Brightness.dark
-                      ? c.surface
-                      : c.surfaceContainerLowest,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: c.outlineVariant),
-                  ),
-                ),
+              header: true,
+              child: Text(
+                title,
+                key: const Key('more-heading'),
+                style: theme.textTheme.headlineMedium,
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: 36,
+              height: 2,
+              child: ColoredBox(
+                color:
+                    theme.extension<ConferenceAppearance>()?.brand.red ??
+                    theme.colorScheme.error,
               ),
             ),
           ],
@@ -108,7 +48,7 @@ class _Entry {
   const _Entry(
     this.icon,
     this.title, {
-    this.hint,
+    this.key,
     this.subtitle,
     this.subtitleWidget,
     this.trailing,
@@ -119,16 +59,13 @@ class _Entry {
 
   final IconData icon;
   final String title;
-  final String? hint;
+  final Key? key;
   final String? subtitle;
   final Widget? subtitleWidget;
   final Widget? trailing;
   final bool external;
   final bool accent;
   final VoidCallback? onTap;
-
-  bool matches(String query) =>
-      [title, ?subtitle, ?hint].join(' ').toLowerCase().contains(query);
 }
 
 class _Section extends StatelessWidget {
@@ -172,7 +109,7 @@ class _EntryGroup extends StatelessWidget {
         children: [
           for (var i = 0; i < entries.length; i++) ...[
             if (i > 0) Divider(color: c.outlineVariant, height: 1),
-            _EntryTile(entry: entries[i]),
+            _EntryTile(key: entries[i].key, entry: entries[i]),
           ],
         ],
       ),
@@ -181,10 +118,9 @@ class _EntryGroup extends StatelessWidget {
 }
 
 class _EntryTile extends StatelessWidget {
-  const _EntryTile({required this.entry, this.foreground});
+  const _EntryTile({super.key, required this.entry});
 
   final _Entry entry;
-  final Color? foreground;
 
   @override
   Widget build(BuildContext context) {
@@ -192,15 +128,12 @@ class _EntryTile extends StatelessWidget {
     final c = theme.colorScheme;
     final hasTrailing = entry.trailing != null;
     final subtitleStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: foreground ?? c.onSurfaceVariant,
+      color: c.onSurfaceVariant,
     );
     Widget label = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          entry.title,
-          style: theme.textTheme.titleMedium?.copyWith(color: foreground),
-        ),
+        Text(entry.title, style: theme.textTheme.titleMedium),
         if (entry.subtitle case final subtitle?) ...[
           const SizedBox(height: 3),
           Text(subtitle, style: subtitleStyle),
@@ -228,9 +161,7 @@ class _EntryTile extends StatelessWidget {
                 children: [
                   Icon(
                     entry.icon,
-                    color:
-                        foreground ??
-                        (entry.accent ? c.primary : c.onSurfaceVariant),
+                    color: entry.accent ? c.primary : c.onSurfaceVariant,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -256,13 +187,10 @@ class _EntryTile extends StatelessWidget {
                         child: Icon(
                           Icons.open_in_new,
                           size: 18,
-                          color: foreground ?? c.onSurfaceVariant,
+                          color: c.onSurfaceVariant,
                         ),
                       ),
-                    Icon(
-                      Icons.chevron_right,
-                      color: foreground ?? c.onSurfaceVariant,
-                    ),
+                    Icon(Icons.chevron_right, color: c.onSurfaceVariant),
                   ],
                 ],
               );
@@ -275,141 +203,281 @@ class _EntryTile extends StatelessWidget {
 }
 
 class _SafetyBanner extends StatelessWidget {
-  const _SafetyBanner({required this.entry});
+  const _SafetyBanner({required this.title, required this.entries});
 
-  final _Entry entry;
+  final String title;
+  final List<_Entry> entries;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final cb = theme.extension<ConferenceAppearance>()?.colourBlind ?? false;
-    final border = cb
-        ? Color(dark ? 0xff88ccee : 0xff004488)
-        : theme.colorScheme.primary;
-    final background = cb
-        ? Color(dark ? 0xff00264d : 0xffe0eeff)
-        : theme.colorScheme.primaryContainer;
-    final foreground = cb
-        ? Color(dark ? 0xffe0eeff : 0xff00264d)
-        : theme.colorScheme.onPrimaryContainer;
+    final roles = theme.colorScheme;
     return Material(
-      color: background,
+      color: roles.primaryContainer,
       shape: RoundedRectangleBorder(
-        side: BorderSide(color: border),
+        side: BorderSide(color: roles.primary),
         borderRadius: BorderRadius.circular(12),
       ),
       clipBehavior: Clip.antiAlias,
-      child: _EntryTile(entry: entry, foreground: foreground),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.label, required this.ready});
-
-  final String label;
-  final bool ready;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final cb = theme.extension<ConferenceAppearance>()?.colourBlind ?? false;
-    final bg = ready
-        ? Color(
-            cb
-                ? (dark ? 0xff004276 : 0xffd6ecff)
-                : (dark ? 0xff005322 : 0xff9ff6af),
-          )
-        : theme.colorScheme.surfaceContainerHigh;
-    final fg = ready
-        ? Color(
-            cb
-                ? (dark ? 0xffd6ecff : 0xff00264d)
-                : (dark ? 0xff9ff6af : 0xff00210b),
-          )
-        : theme.colorScheme.onSurface;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(4),
-      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(color: fg),
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  color: roles.onPrimaryContainer,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (context, box) {
+                final scaler = MediaQuery.textScalerOf(context);
+                // Each horizontal card leaves room for padding and both
+                // icons. Stack if a long word would otherwise split in two.
+                final labelWidth = (box.maxWidth - 8) / 2 - 67;
+                bool canFitWords(_Entry entry) => entry.title
+                    .split(RegExp(r'\s+'))
+                    .every(
+                      (word) =>
+                          TextPainter.computeWidth(
+                            text: TextSpan(
+                              text: word,
+                              style: theme.textTheme.labelLarge,
+                            ),
+                            textDirection: Directionality.of(context),
+                            textScaler: scaler,
+                          ) <=
+                          labelWidth,
+                    );
+                final horizontal =
+                    entries.length == 2 &&
+                    box.maxWidth >= 290 &&
+                    scaler.scale(16) <= 21 &&
+                    entries.every(canFitWords);
+                final actions = [
+                  for (final entry in entries) _SafetyAction(entry: entry),
+                ];
+                return horizontal
+                    ? IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: actions.first),
+                            const SizedBox(width: 8),
+                            Expanded(child: actions.last),
+                          ],
+                        ),
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (
+                            var index = 0;
+                            index < actions.length;
+                            index++
+                          ) ...[
+                            if (index > 0) const SizedBox(height: 8),
+                            actions[index],
+                          ],
+                        ],
+                      );
+              },
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _AboutCard extends StatelessWidget {
-  const _AboutCard({required this.strings});
+class _SafetyAction extends StatelessWidget {
+  const _SafetyAction({required this.entry});
 
-  final AppLocalizations strings;
+  final _Entry entry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final roles = theme.colorScheme;
+    return Material(
+      color: roles.surfaceContainerLowest,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: roles.outlineVariant),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: InkWell(
+        onTap: entry.onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                Icon(entry.icon, size: 20, color: roles.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(entry.title, style: theme.textTheme.labelLarge),
+                ),
+                const SizedBox(width: 3),
+                Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: roles.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AboutConferenceScreen extends StatefulWidget {
+  const AboutConferenceScreen({super.key});
+
+  @override
+  State<AboutConferenceScreen> createState() => _AboutConferenceScreenState();
+}
+
+class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
+  late final Future<String?> _version = _loadInstalledAppVersion();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
     final c = theme.colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(strings.guideAbout),
+        backgroundColor: c.surfaceContainerLow,
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+              children: [
+                _AboutPanel(
+                  children: [
+                    Text(strings.appTitle, style: theme.textTheme.titleLarge),
+                    const SizedBox(height: 4),
+                    Text(
+                      strings.guideEdition,
+                      style: theme.textTheme.bodySmall,
+                    ),
+                    FutureBuilder<String?>(
+                      future: _version,
+                      builder: (context, snapshot) {
+                        final version = snapshot.data;
+                        if (version == null) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            '${strings.guideAppVersion} $version',
+                            style: StitchType.mono(theme.textTheme.labelMedium)
+                                .copyWith(color: c.onSurfaceVariant),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            border: Border.all(color: c.outlineVariant),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: SvgPicture.asset(
+                              'assets/brand/not-a-hero.svg',
+                              key: const Key('not-a-hero-logo'),
+                              width: 30,
+                              height: 34,
+                              semanticsLabel: 'Not A Hero',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            strings.developmentCredit,
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        onPressed: () => showLicensePage(
+                          context: context,
+                          applicationName: strings.appTitle,
+                        ),
+                        child: Text(strings.guideLicences),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _AboutPanel(
+                  children: [
+                    _LinkLine(
+                      label: _developerEmail,
+                      uri: _developerMail(),
+                      copyLabel: strings.guideCopyDeveloperEmail,
+                      copyValue: _developerEmail,
+                      compact: true,
+                    ),
+                    FilledButton.icon(
+                      onPressed: () => _launchGuideLink(
+                        context,
+                        _developerMail(feedback: true),
+                      ),
+                      icon: const Icon(Icons.mail_outline),
+                      label: Text(strings.guideFeedback),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AboutPanel extends StatelessWidget {
+  const _AboutPanel({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.brightness == Brightness.dark
-            ? c.surfaceContainer
-            : c.surfaceContainerLow,
+        color: c.surfaceContainerLow,
         border: Border.all(color: c.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            LayoutBuilder(
-              builder: (context, box) {
-                final title = Semantics(
-                  header: true,
-                  child: Text(
-                    strings.guideAbout,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                );
-                final edition = Text(
-                  strings.guideEdition,
-                  style: StitchType.mono(theme.textTheme.labelMedium)
-                      .copyWith(color: c.onSurfaceVariant),
-                );
-                if (box.maxWidth < 280 ||
-                    MediaQuery.textScalerOf(context).scale(16) > 22) {
-                  return Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 4,
-                    children: [title, edition],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: title),
-                    const SizedBox(width: 12),
-                    edition,
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 8),
-            Text(strings.developmentCredit, style: theme.textTheme.labelLarge),
-            TextButton(
-              onPressed: () => showLicensePage(
-                context: context,
-                applicationName: strings.appTitle,
-              ),
-              child: Text(strings.guideLicences),
-            ),
-          ],
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
       ),
     );

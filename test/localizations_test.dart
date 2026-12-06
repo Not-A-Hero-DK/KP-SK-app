@@ -1,23 +1,71 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:kp_sk_app/features/settings/settings_screen.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
+import 'package:kp_sk_app/l10n/nynorsk.dart';
 
 void main() {
   test(
-    'draft catalogues load and use English for untranslated messages',
+    'all six bundled catalogues load and keep placeholder arguments',
     () async {
-      const locales = [Locale('da'), Locale('nb'), Locale('sv'), Locale('fi')];
-      final english = await AppLocalizations.delegate.load(const Locale('en'));
-      for (final locale in locales) {
-        expect(AppLocalizations.supportedLocales, contains(locale));
-        final draft = await AppLocalizations.delegate.load(locale);
-        expect(draft.localeName, locale.languageCode);
-        expect(draft.programme, english.programme, reason: locale.languageCode);
-        expect(
-          draft.saveSession('Sample activity'),
-          english.saveSession('Sample activity'),
-        );
+      expect(
+        AppLocalizations.supportedLocales.map((locale) => locale.languageCode),
+        unorderedEquals(appLanguages.keys),
+      );
+      for (final code in appLanguages.keys) {
+        final strings = await AppLocalizations.delegate.load(Locale(code));
+        expect(strings.localeName, code);
+        expect(strings.guideAbout, contains('Knudepunkt'));
+        expect(strings.todayWordmark(2027), 'Knudepunkt · 2027');
+        expect(strings.saveSession('KP fixture'), contains('KP fixture'));
+        expect(strings.bookProgress(1, 2), contains('2'));
+        expect(strings.programmeSessionCount(2), contains('2'));
       }
+      final nb = await AppLocalizations.delegate.load(const Locale('nb'));
+      final nn = await AppLocalizations.delegate.load(const Locale('nn'));
+      expect(nn.settings, isNot(nb.settings));
     },
   );
+
+  test('Nynorsk day names and dates can be formatted offline', () {
+    initializeNynorskDates();
+    expect(DateFormat.EEEE('nn').format(DateTime(2027, 3, 6)), 'laurdag');
+    expect(DateFormat.Hm('nn').format(DateTime(2027, 3, 6, 14, 30)), '14:30');
+  });
+
+  test(
+    'device resolution supports all six languages and generic Norwegian',
+    () {
+      final supported = AppLocalizations.supportedLocales;
+      expect(
+        resolveDeviceLocale([const Locale('no', 'NO')], supported),
+        const Locale('nb'),
+      );
+      expect(
+        resolveDeviceLocale([const Locale('nn', 'NO')], supported),
+        const Locale('nn'),
+      );
+      expect(resolveDeviceLocale(null, supported), const Locale('en'));
+    },
+  );
+
+  test('preference JSON retains language across appearance changes', () {
+    final current = AppPreferences.fromJson({'languageCode': 'nn'});
+    final saved = AppPreferences.fromJson(
+      current.copyWith(colourBlind: true).toJson(),
+    );
+    expect(saved.languageCode, 'nn');
+    expect(saved.colourBlind, isTrue);
+    expect(
+      AppPreferences.fromJson({'languageCode': 'xx'}).languageCode,
+      isNull,
+    );
+    expect(AppPreferences.fromJson({}).languageCode, isNull);
+    expect(
+      current.withLanguage(null).toJson(),
+      isNot(contains('languageCode')),
+    );
+    expect(current.withLanguage('en').toJson()['languageCode'], 'en');
+  });
 }

@@ -1,11 +1,44 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
+import '../calendar/calendar_export.dart';
+import '../info/information_screen.dart';
+import '../programme/programme.dart';
+
+const appLanguages = <String, String>{
+  'en': 'English',
+  'da': 'Dansk',
+  'nb': 'Norsk bokmål',
+  'nn': 'Norsk nynorsk',
+  'sv': 'Svenska',
+  'fi': 'Suomi',
+};
+
+const _languageFlags = {
+  'en': 'gb',
+  'da': 'dk',
+  'nb': 'no',
+  'nn': 'no',
+  'sv': 'se',
+  'fi': 'fi',
+};
+
+/// Use only the primary device language, falling back to English.
+Locale resolveDeviceLocale(
+  List<Locale>? preferred,
+  Iterable<Locale> supported,
+) {
+  final primary = preferred?.firstOrNull?.languageCode;
+  final code = primary == 'no' ? 'nb' : primary;
+  return supported.where((locale) => locale.languageCode == code).firstOrNull ??
+      const Locale('en');
+}
 
 class AppPreferences {
   const AppPreferences({
     this.themeMode = ThemeMode.system,
     this.colourBlind = false,
+    this.languageCode,
   });
 
   factory AppPreferences.fromJson(Map<String, dynamic> data) => AppPreferences(
@@ -15,14 +48,33 @@ class AppPreferences {
             .firstOrNull ??
         ThemeMode.system,
     colourBlind: data['colourBlind'] == true,
+    languageCode: appLanguages.containsKey(data['languageCode'])
+        ? data['languageCode'] as String
+        : null,
   );
 
   final ThemeMode themeMode;
   final bool colourBlind;
+  // Null follows the phone; English is a valid explicit choice.
+  final String? languageCode;
+
+  AppPreferences copyWith({ThemeMode? themeMode, bool? colourBlind}) =>
+      AppPreferences(
+        themeMode: themeMode ?? this.themeMode,
+        colourBlind: colourBlind ?? this.colourBlind,
+        languageCode: languageCode,
+      );
+
+  AppPreferences withLanguage(String? code) => AppPreferences(
+    themeMode: themeMode,
+    colourBlind: colourBlind,
+    languageCode: appLanguages.containsKey(code) ? code : null,
+  );
 
   Map<String, dynamic> toJson() => {
     'themeMode': themeMode.name,
     'colourBlind': colourBlind,
+    if (languageCode != null) 'languageCode': languageCode,
   };
 }
 
@@ -37,11 +89,13 @@ class SettingsScreen extends StatelessWidget {
     required this.preferences,
     required this.onChanged,
     required this.showOfflineGuide,
+    this.programmeActivities = const [],
   });
 
   final ValueNotifier<AppPreferences> preferences;
   final Future<bool> Function(AppPreferences) onChanged;
   final VoidCallback showOfflineGuide;
+  final List<Activity> programmeActivities;
 
   Future<void> _change(BuildContext context, AppPreferences next) async {
     if (await onChanged(next) || !context.mounted) return;
@@ -70,6 +124,11 @@ class SettingsScreen extends StatelessWidget {
             child: ValueListenableBuilder(
               valueListenable: preferences,
               builder: (context, current, child) {
+                final activeLanguage =
+                    current.languageCode ??
+                    resolveDeviceLocale([
+                      Localizations.localeOf(context),
+                    ], AppLocalizations.supportedLocales).languageCode;
                 final isDark = theme.brightness == Brightness.dark;
                 final accent = current.colourBlind
                     ? (isDark
@@ -113,10 +172,7 @@ class SettingsScreen extends StatelessWidget {
                           subtitle: Text(strings.colourBlindExplanation),
                           onChanged: (value) => _change(
                             context,
-                            AppPreferences(
-                              themeMode: current.themeMode,
-                              colourBlind: value,
-                            ),
+                            current.copyWith(colourBlind: value),
                           ),
                         ),
                         if (current.colourBlind)
@@ -127,42 +183,67 @@ class SettingsScreen extends StatelessWidget {
                               child: _previewBadge(context, strings.knudepunkt),
                             ),
                           ),
-                        const Divider(height: 1),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    _sectionHeading(context, strings.languagePreference),
+                    const SizedBox(height: 8),
+                    _SettingsPanel(
+                      children: [
                         Padding(
                           padding: const EdgeInsets.all(16),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                strings.languagePreference,
-                                style: theme.textTheme.titleMedium,
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: scheme.outlineVariant,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Semantics(
+                                  label: strings.languagePreference,
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      key: const Key('app-language-dropdown'),
+                                      value: activeLanguage,
+                                      isExpanded: true,
+                                      itemHeight: null,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      items: [
+                                        for (final language
+                                            in appLanguages.entries)
+                                          DropdownMenuItem(
+                                            value: language.key,
+                                            child: _LanguageOption(
+                                              label: language.value,
+                                              flag:
+                                                  _languageFlags[language.key]!,
+                                              selected:
+                                                  activeLanguage ==
+                                                  language.key,
+                                            ),
+                                          ),
+                                      ],
+                                      onChanged: (value) {
+                                        if (value != null &&
+                                            current.languageCode != value) {
+                                          _change(
+                                            context,
+                                            current.withLanguage(value),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
                               ),
                               const SizedBox(height: 8),
-                              Wrap(
-                                runSpacing: 4,
-                                spacing: 6,
-                                children: [
-                                  Chip(
-                                    side: BorderSide(color: accent),
-                                    backgroundColor: scheme.surfaceContainerLow,
-                                    labelStyle: TextStyle(color: accent),
-                                    label: const Text('English'),
-                                  ),
-                                  // These catalogues are not available in the app yet.
-                                  for (final language in [
-                                    'Dansk',
-                                    'Norsk',
-                                    'Svenska',
-                                    'Suomi',
-                                  ])
-                                    ChoiceChip(
-                                      label: Text(language),
-                                      selected: false,
-                                    ),
-                                ],
-                              ),
                               Text(
-                                strings.englishOnly,
+                                strings.programmeEnglishNotice,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: scheme.onSurfaceVariant,
                                 ),
@@ -170,12 +251,16 @@ class SettingsScreen extends StatelessWidget {
                             ],
                           ),
                         ),
-                        const Divider(height: 1),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    _SettingsPanel(
+                      children: [
                         ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
                           ),
-                          title: const Text('Offline downloads'),
+                          title: Text(strings.settingsOfflineDownloads),
                           subtitle: Text(strings.offlineGuideTitle),
                           trailing: Icon(Icons.chevron_right, color: accent),
                           onTap: showOfflineGuide,
@@ -183,17 +268,11 @@ class SettingsScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 24),
-                    _sectionHeading(context, 'Google Calendar export'),
+                    _sectionHeading(context, strings.settingsCalendarExport),
                     const SizedBox(height: 8),
-                    const _SettingsPanel(
+                    _SettingsPanel(
                       children: [
-                        ListTile(
-                          title: Text('Not available in this build'),
-                          subtitle: Text(
-                            'Calendar export is separate from My KP. '
-                            'Your starred activities stay on this device.',
-                          ),
-                        ),
+                        CalendarProgrammeTile(activities: programmeActivities),
                       ],
                     ),
                     const SizedBox(height: 24),
@@ -201,8 +280,13 @@ class SettingsScreen extends StatelessWidget {
                       subtle: true,
                       children: [
                         ListTile(
-                          title: const Text('About KP / SK'),
-                          subtitle: Text(strings.developmentCredit),
+                          title: Text(strings.guideAbout),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const AboutConferenceScreen(),
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -257,7 +341,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                   avatar: Icon(
-                    icon,
+                    current.themeMode == mode ? Icons.check_rounded : icon,
                     size: 16,
                     color: current.themeMode == mode
                         ? accent
@@ -282,13 +366,7 @@ class SettingsScreen extends StatelessWidget {
                   selected: current.themeMode == mode,
                   onSelected: (selected) {
                     if (selected) {
-                      _change(
-                        context,
-                        AppPreferences(
-                          themeMode: mode,
-                          colourBlind: current.colourBlind,
-                        ),
-                      );
+                      _change(context, current.copyWith(themeMode: mode));
                     }
                   },
                 ),
@@ -312,6 +390,45 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LanguageOption extends StatelessWidget {
+  const _LanguageOption({
+    required this.label,
+    required this.selected,
+    required this.flag,
+  });
+
+  final String label;
+  final String flag;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      SizedBox(
+        width: 24,
+        height: 18,
+        child: Image.asset(
+          'assets/flags/$flag.png',
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+      ),
+      const SizedBox(width: 10),
+      Expanded(child: Text(label)),
+      if (selected) ...[
+        const SizedBox(width: 6),
+        ExcludeSemantics(
+          child: Icon(
+            Icons.check,
+            size: 16,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      ],
+    ],
+  );
 }
 
 Widget _sectionHeading(BuildContext context, String label) {

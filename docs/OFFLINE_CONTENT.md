@@ -35,8 +35,7 @@ They are ignored by Git and add 434,188 bytes before APK compression. They are
 not the organisers' conference maps. Do not copy these files into a shared
 workspace or distribute a build that contains them.
 
-Restart a debug build after placing the files, then open **Info → Practical
-Guide → Venue & room maps**. Both floor tabs open from the app bundle. Tap
+Restart a debug build after placing the files, then open **Info → Venue & room maps**. Both floor tabs open from the app bundle. Tap
 the map or **Open full screen** for a larger view that turns the landscape
 map in portrait and supports pinch, pan and rotation. A test web build made
 in release mode needs `--dart-define=KP_VENUE_PREVIEW=true` to show the local

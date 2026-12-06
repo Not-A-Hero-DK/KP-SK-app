@@ -19,9 +19,23 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
+    private val calendarExport = CalendarExport(this)
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == CalendarExport.PERMISSION_REQUEST) {
+            calendarExport.finishPermissionRequest()
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "kp_sk/calendar").setMethodCallHandler(calendarExport::handle)
 
         MethodChannel(messenger, "kp_sk/development").setMethodCallHandler { call, result ->
             if (call.method != "isAndroidEmulator") {

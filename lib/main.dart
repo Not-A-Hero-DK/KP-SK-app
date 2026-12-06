@@ -17,9 +17,9 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   LicenseRegistry.addLicense(() async* {
     for (final (name, filename) in const [
-      ('Lato', 'Lato'),
+      ('Exo 2', 'Exo2'),
       ('Crimson Pro', 'CrimsonPro'),
-      ('Source Code Pro', 'SourceCodePro'),
+      ('Montserrat', 'Montserrat'),
     ]) {
       yield LicenseEntryWithLineBreaks([
         name,

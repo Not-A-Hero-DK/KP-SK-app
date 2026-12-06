@@ -11,7 +11,7 @@ class OfflineStatusScreen extends StatelessWidget {
     final c = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(s.guideOfflineTitle),
+        title: Text(s.offlineGuideTitle),
         backgroundColor: c.surfaceContainerLow,
       ),
       body: SafeArea(
@@ -22,7 +22,6 @@ class OfflineStatusScreen extends StatelessWidget {
               listenable: controller,
               builder: (context, child) {
                 final savedAt = controller.cachedAt;
-                final local = MaterialLocalizations.of(context);
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                   children: [
@@ -37,34 +36,47 @@ class OfflineStatusScreen extends StatelessWidget {
                           Icons.calendar_month_outlined,
                           s.guideOfflineProgramme,
                           subtitle: savedAt != null
-                              ? s.cachedProgrammeDate(
-                                  local.formatMediumDate(savedAt.toLocal()),
-                                )
+                              ? s.offlineScheduleSource
+                              : controller.lastOnlineRefreshAt != null
+                              ? s.offlineNotSaved
                               : controller.isLive
                               ? s.offlineLiveSummary
                               : s.offlineUnconfiguredSummary,
-                          trailing: savedAt != null
-                              ? _StatusBadge(
-                                  label: s.guideOfflineReady,
-                                  ready: true,
-                                )
-                              : controller.isLive
-                              ? OutlinedButton(
+                          subtitleWidget: !controller.loadFailed
+                              ? null
+                              : Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      savedAt == null
+                                          ? s.guideOfflineRefreshFailed
+                                          : s.cachedProgrammeRefreshFailed,
+                                      style: TextStyle(color: c.error),
+                                    ),
+                                  ),
+                                ),
+                          trailing: controller.isLive
+                              ? OutlinedButton.icon(
                                   onPressed: controller.loading
                                       ? null
                                       : controller.refresh,
-                                  child: Text(s.guideRefresh),
+                                  icon: controller.loading
+                                      ? const SizedBox.square(
+                                          dimension: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.refresh),
+                                  label: Text(s.guideRefresh),
                                 )
                               : null,
                         ),
                         _Entry(
                           Icons.menu_book_outlined,
-                          s.guideTitle,
+                          s.info,
                           subtitle: s.guideOfflineDetails,
-                          trailing: _StatusBadge(
-                            label: s.guideOfflineReady,
-                            ready: true,
-                          ),
                         ),
                         _Entry(
                           Icons.map_outlined,
@@ -78,49 +90,8 @@ class OfflineStatusScreen extends StatelessWidget {
                           subtitle: BookScreen.previewEnabled
                               ? s.offlineTestBook
                               : s.bookDownloadUnavailable,
-                          trailing: BookScreen.previewEnabled
-                              ? _StatusBadge(
-                                  label: s.guideOfflineReady,
-                                  ready: true,
-                                )
-                              : null,
                         ),
                       ],
-                    ),
-                    if (controller.loadFailed) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        savedAt == null
-                            ? s.guideOfflineRefreshFailed
-                            : s.cachedProgrammeRefreshFailed,
-                        style: TextStyle(color: c.error),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: c.errorContainer,
-                        border: Border.all(color: c.error),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              s.guideFirstLaunchOffline,
-                              style: Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(color: c.onErrorContainer),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              s.guideFirstLaunchDetails,
-                              style: TextStyle(color: c.onErrorContainer),
-                            ),
-                          ],
-                        ),
-                      ),
                     ),
                   ],
                 );

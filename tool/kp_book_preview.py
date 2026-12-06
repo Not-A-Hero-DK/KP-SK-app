@@ -1,5 +1,6 @@
 """Serve a changed EPUB revision for local app development without modifying the source fixture."""
 
+from argparse import ArgumentParser
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
@@ -30,6 +31,11 @@ def _version_two() -> bytes:
 
 
 def main() -> None:
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--port', type=int, default=8081)
+    port = parser.parse_args().port
+    if not 1 <= port <= 65535:
+        parser.error('--port must be between 1 and 65535')
     epub = _version_two()
     manifest = json.dumps({
         "schema": 1,
@@ -46,7 +52,7 @@ def main() -> None:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.headers.get("Host", "").lower() not in {
-                "localhost:8081", "127.0.0.1:8081", "10.0.2.2:8081",
+                f"localhost:{port}", f"127.0.0.1:{port}", f"10.0.2.2:{port}",
             }:
                 self.send_error(400)
                 return
@@ -66,8 +72,8 @@ def main() -> None:
             self.end_headers()
             self.wfile.write(body)
 
-    with ThreadingHTTPServer(("127.0.0.1", 8081), Handler) as server:
-        print("Local test EPUB manifest: http://localhost:8081/manifest.json")
+    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+        print(f"Local test EPUB manifest: http://localhost:{port}/manifest.json", flush=True)
         server.serve_forever()
 
 

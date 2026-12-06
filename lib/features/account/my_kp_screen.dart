@@ -6,8 +6,6 @@ import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
 import '../backend/conference_api.dart';
-import '../contacts/contact_share_screen.dart';
-import '../contacts/saved_contacts_screen.dart';
 import '../programme/programme.dart';
 import '../programme/programme_screen.dart';
 
@@ -18,16 +16,12 @@ class MyKpScreen extends StatefulWidget {
     required this.edition,
     required this.programme,
     required this.active,
-    required this.onSchedule,
-    this.contactsStore,
   });
 
   final ConferenceApi api;
   final ConferenceEdition edition;
   final ProgrammeController programme;
   final bool active;
-  final VoidCallback onSchedule;
-  final SavedContactsStore? contactsStore;
 
   @override
   State<MyKpScreen> createState() => _MyKpScreenState();
@@ -183,24 +177,8 @@ class _MyKpScreenState extends State<MyKpScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                ListenableBuilder(
-                  listenable: widget.programme,
-                  builder: (context, child) {
-                    final count = widget.programme.activities
-                        .where(widget.programme.isSaved)
-                        .length;
-                    return _AccountLink(
-                      icon: Icons.star_rounded,
-                      title: strings.kpScheduleSavedCount(count),
-                      subtitle: count == 0
-                          ? strings.viewSavedProgramme
-                          : strings.kpScheduleStoredHere,
-                      onTap: widget.onSchedule,
-                    );
-                  },
-                ),
-                const SizedBox(height: 24),
                 if (account == null) ...[
+                  const SizedBox(height: 24),
                   AutofillGroup(
                     onDisposeAction: AutofillContextAction.cancel,
                     child: Form(
@@ -322,50 +300,6 @@ class _MyKpScreenState extends State<MyKpScreen> {
                     ],
                   ),
                 ],
-                const SizedBox(height: 24),
-                _AccountLink(
-                  icon: Icons.qr_code_2,
-                  title: strings.shareMyContact,
-                  onTap: () => openContactSharing(context),
-                  emphasized: true,
-                ),
-                if (widget.contactsStore case final store?) ...[
-                  const SizedBox(height: 8),
-                  _AccountLink(
-                    icon: Icons.contacts_outlined,
-                    title: strings.savedContacts,
-                    onTap: () => openSavedContacts(context, store),
-                  ),
-                ],
-                if (account != null) ...[
-                  const SizedBox(height: 24),
-                  _AccountSurface(
-                    child: ExpansionTile(
-                      leading: const Icon(Icons.bed_outlined),
-                      title: Text(strings.stayAndOrders),
-                      shape: const Border(),
-                      children: [
-                        _AccountSection(
-                          title: strings.kpMyStay,
-                          empty: strings.kpStayUnavailable,
-                          children: const [],
-                        ),
-                        _AccountSection(
-                          title: strings.kpMyOrders,
-                          empty: strings.noTickets,
-                          children: [
-                            for (final purchase in [
-                              ...account.tickets,
-                              ...account.addons,
-                            ])
-                              _purchaseTile(purchase, strings),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
@@ -389,7 +323,7 @@ class _MyKpScreenState extends State<MyKpScreen> {
       ),
 
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         child: profile == null
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -519,13 +453,13 @@ class _MyKpScreenState extends State<MyKpScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _StatusTag(
-                        label: item.approved
-                            ? strings.kpContributionApproved
-                            : strings.pendingApproval,
-                        confirmed: item.approved,
-                      ),
-                      const SizedBox(height: 4),
+                      if (!item.approved) ...[
+                        _StatusTag(
+                          label: strings.pendingApproval,
+                          confirmed: false,
+                        ),
+                        const SizedBox(height: 4),
+                      ],
                       Text(item.name, style: theme.textTheme.titleMedium),
                       Text(summary, style: _secondaryText(theme)),
                     ],
@@ -554,32 +488,64 @@ class _MyKpScreenState extends State<MyKpScreen> {
 
   Widget _purchaseTile(Purchase item, AppLocalizations strings) {
     final theme = Theme.of(context);
+    final participant = item.participantName;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(item.name, style: theme.textTheme.titleMedium),
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: _StatusTag(
-                  label: item.participantName == null
-                      ? strings.unassignedPurchase
-                      : strings.kpPaidPurchase,
-                  confirmed: item.participantName != null,
-                ),
-              ),
-            ],
+          Text(
+            item.name,
+            semanticsLabel: item.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleMedium,
           ),
-          if (item.participantName case final name?) ...[
-            const SizedBox(height: 4),
-            Text(name, style: _secondaryText(theme)),
-          ],
+          const SizedBox(height: 4),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final status = _StatusTag(
+                label: participant == null
+                    ? strings.unassignedPurchase
+                    : strings.kpPaidPurchase,
+                confirmed: participant != null,
+              );
+              if (participant == null) {
+                return Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: status,
+                );
+              }
+              final name = Text(participant, style: _secondaryText(theme));
+              if (MediaQuery.textScalerOf(context).scale(14) > 21 ||
+                  constraints.maxWidth < 175) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    name,
+                    const SizedBox(height: 4),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: status,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: name),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .5,
+                    ),
+                    child: status,
+                  ),
+                ],
+              );
+            },
+          ),
         ],
       ),
     );
@@ -594,67 +560,23 @@ TextStyle? _secondaryText(ThemeData theme) => theme.textTheme.bodyMedium
     ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
 
 class _AccountSurface extends StatelessWidget {
-  const _AccountSurface({required this.child, this.emphasized = false});
+  const _AccountSurface({required this.child});
 
   final Widget child;
-  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      color: emphasized ? theme.colorScheme.primaryContainer : _paper(theme),
+      color: _paper(theme),
       margin: EdgeInsets.zero,
       elevation: 0,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: emphasized
-              ? theme.colorScheme.primary
-              : theme.colorScheme.outlineVariant,
-        ),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       child: child,
-    );
-  }
-}
-
-class _AccountLink extends StatelessWidget {
-  const _AccountLink({
-    required this.icon,
-    required this.title,
-    required this.onTap,
-    this.subtitle,
-    this.emphasized = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? subtitle;
-  final VoidCallback onTap;
-  final bool emphasized;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return _AccountSurface(
-      emphasized: emphasized,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Icon(
-          icon,
-          color: emphasized
-              ? theme.colorScheme.onPrimaryContainer
-              : theme.colorScheme.primary,
-        ),
-        title: Text(title, style: theme.textTheme.titleMedium),
-        subtitle: subtitle == null
-            ? null
-            : Text(subtitle!, style: _secondaryText(theme)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
     );
   }
 }

@@ -68,6 +68,8 @@ class ProgrammeItem {
         json['format'] as Map<String, dynamic>,
       ),
       approved = json['approved'] as bool? ?? true,
+      complexity = _programmeRating(json['complexity']),
+      interaction = _programmeRating(json['interaction']),
       sessions = _entries(
         json['sessions'] ?? const [],
         ProgrammeSession.fromJson,
@@ -79,6 +81,8 @@ class ProgrammeItem {
   final ProgrammeCategory area;
   final ProgrammeCategory format;
   final bool approved;
+  final int? complexity;
+  final int? interaction;
   final List<ProgrammeSession> sessions;
 
   Map<String, dynamic> toPublicJson() => {
@@ -88,9 +92,14 @@ class ProgrammeItem {
     'area': area.toPublicJson(),
     'format': format.toPublicJson(),
     'approved': approved,
+    if (complexity != null) 'complexity': complexity,
+    if (interaction != null) 'interaction': interaction,
     'sessions': sessions.map((session) => session.toPublicJson()).toList(),
   };
 }
+
+int? _programmeRating(Object? value) =>
+    value is int && value >= 1 && value <= 5 ? value : null;
 
 class Participant {
   Participant.fromJson(Map<String, dynamic> json)

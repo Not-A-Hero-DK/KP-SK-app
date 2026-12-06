@@ -1,4 +1,6 @@
-# KP/SK Stitch implementation checkpoint
+# KP/SK Stitch implementation checkpoint (historical)
+
+For the current design and behaviour, use [Stitch screen coverage](STITCH_SCREEN_COVERAGE.md) and [the component reference](KP27_COMPONENTS.md). The checklist below describes the earlier export/implementation checkpoint.
 
 The Stitch exports are design references, not HTML or live event content loaded
 by Flutter. The app still starts with the bundled preview unless a native

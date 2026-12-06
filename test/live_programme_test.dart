@@ -23,7 +23,7 @@ void main() {
         find.text('The schedule has not been published yet.'),
         findsOneWidget,
       );
-      expect(find.widgetWithText(ChoiceChip, 'Timetable'), findsNothing);
+      expect(find.byKey(const Key('programme-view-menu')), findsNothing);
       expect(find.byKey(const Key('programme-day-filter')), findsNothing);
       expect(find.text('Programme entry'), findsOneWidget);
       await tester.tap(find.byTooltip('Save Programme entry'));
@@ -52,8 +52,27 @@ void main() {
         find.text('No session times or rooms have been published.'),
         findsNothing,
       );
+      expect(find.byKey(const Key('programme-day-filter')), findsNothing);
+      await tester.tap(find.byKey(const Key('programme-filter-button')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('programme-day-filter')), findsOneWidget);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Timetable'));
+      expect(find.widgetWithText(OutlinedButton, 'All'), findsOneWidget);
+      expect(find.text('THU'), findsOneWidget);
+      expect(find.text('SAT'), findsOneWidget);
+      expect(find.text('SUN'), findsOneWidget);
+      await tester.tap(find.text('FRI'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Apply filters'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Filter (1)'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('programme-view-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Timetable'),
+          matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+        ),
+      );
       await tester.pumpAndSettle();
       final listScroll = find
           .descendant(
@@ -62,28 +81,14 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
-        find.byType(DataTable),
+        find.text('My cantina'),
         140,
         scrollable: listScroll,
       );
-      expect(
-        find.descendant(
-          of: find.byType(DataTable),
-          matching: find.text('My cantina'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byType(DataTable),
-          matching: find.text('18:42'),
-        ),
-        findsOneWidget,
-      );
-      final entryButton = find.descendant(
-        of: find.byType(DataTable),
-        matching: find.widgetWithText(TextButton, 'Programme entry'),
-      );
+      expect(find.byType(DataTable), findsNothing);
+      expect(find.text('My cantina'), findsOneWidget);
+      expect(find.text('18:42–22:42'), findsOneWidget);
+      final entryButton = find.text('Programme entry');
       await tester.ensureVisible(entryButton);
       await tester.pumpAndSettle();
       expect(entryButton.hitTestable(), findsOneWidget);
@@ -130,6 +135,8 @@ void main() {
       await signIn('attendee@example.test');
       expect(find.text('Standard ticket'), findsOneWidget);
       expect(find.text('Book order'), findsOneWidget);
+      expect(find.text('Stay and orders'), findsNothing);
+      expect(find.text('Approved'), findsNothing);
       expect(find.text('Programme entry'), findsOneWidget);
       expect(find.text('Registered sessions'), findsOneWidget);
       expect(find.text('Registered workshop'), findsOneWidget);
@@ -170,12 +177,14 @@ void main() {
     expect(find.text('Programme entry'), findsOneWidget);
     expect(find.textContaining('No published session times'), findsOneWidget);
     expect(find.text('Preview programme · Example activities'), findsNothing);
-    await tester.tap(find.text('Scheduled entry'));
+    expect(find.text('Scheduled entry'), findsNWidgets(2));
+    await tester.tap(find.text('Scheduled entry').first);
     await tester.pumpAndSettle();
-    expect(find.text('14:00–15:00 · Event local time'), findsOneWidget);
-    expect(find.text('16:00–17:00 · Event local time'), findsOneWidget);
+    expect(find.textContaining('14:00–15:00'), findsOneWidget);
+    expect(find.textContaining('16:00–17:00'), findsOneWidget);
     expect(find.text('Room A'), findsOneWidget);
     expect(find.text('Room B'), findsOneWidget);
+    expect(find.text('Event local time'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Save Programme entry'));
@@ -206,7 +215,10 @@ void main() {
     expect(find.text('Standard ticket'), findsNothing);
     expect(find.text('Book order'), findsNothing);
 
-    await tester.tap(find.text('My schedule (1 saved)'));
+    expect(find.text('My schedule (1 saved)'), findsNothing);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('My schedule (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Programme entry'), findsOneWidget);
     await tester.tap(

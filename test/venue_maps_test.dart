@@ -45,6 +45,24 @@ void main() {
     );
   }
 
+  testWidgets('partial maps remain usable without an offline badge', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      DefaultAssetBundle(
+        bundle: _VenueBundle({VenueFloor.ground}),
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: VenueMapsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Available offline'), findsNothing);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+  });
+
   testWidgets('viewer opens, switches and labels two bundled test maps', (
     tester,
   ) async {
@@ -60,7 +78,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Offline map'), findsOneWidget);
+    expect(find.text('Venue & room maps'), findsOneWidget);
+    expect(find.text('Available offline'), findsNothing);
     expect(find.byType(InteractiveViewer), findsOneWidget);
     final zoom = tester
         .widget<InteractiveViewer>(find.byType(InteractiveViewer))
@@ -137,6 +156,31 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('wide map is centered and retains working zoom controls', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 960));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: VenueMapsScreen(loadFloor: (_) async => _sampleImage),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final map = find.byType(InteractiveViewer);
+    expect(tester.getSize(map).width, lessThan(740));
+    expect(tester.getCenter(map).dx, 720);
+    expect(find.textContaining('controls to zoom'), findsOneWidget);
+    final zoom = tester
+        .widget<InteractiveViewer>(map)
+        .transformationController!;
+    await tester.tap(find.byTooltip('Zoom in'));
+    expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
+    expect(tester.takeException(), isNull);
+  });
 
   test(
     'venue maps load from the app bundle, without calling a server',
