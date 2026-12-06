@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Applied by Android until Flutter renders its first frame. -->
+    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+        <item name="android:windowBackground">@color/kp_launch_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/kp_launch_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/kp27_launcher_foreground</item>
+    </style>
+</resources>

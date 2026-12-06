@@ -1,3 +1,12 @@
 {
+  "accountApiNotReady": "Innlogging til My KP er ikke tilgjengelig ennå. Prøv igjen senere.",
+  "guideDsb": "Planlegg togreisen med DSB",
+  "guideExternalLink": "Åpner en ekstern lenke",
+  "guideSafetyPolicies": "Sikkerhetsregler",
+  "guideOpenLinkFailed": "Kunne ikke åpne lenken på denne enheten.",
+  "venueFullscreen": "Åpne i fullskjerm",
+  "venueRotateMap": "Roter kartet",
+  "venueOfflineMap": "Frakoblet kart",
+  "startupLoading": "Starter appen",
   "@@locale": "nb"
 }

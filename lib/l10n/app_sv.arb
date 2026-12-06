@@ -1,3 +1,12 @@
 {
+  "accountApiNotReady": "Inloggning till My KP är inte tillgänglig än. Försök igen senare.",
+  "guideDsb": "Planera tågresan med DSB",
+  "guideExternalLink": "Öppnar en extern länk",
+  "guideSafetyPolicies": "Säkerhetsregler",
+  "guideOpenLinkFailed": "Kunde inte öppna länken på den här enheten.",
+  "venueFullscreen": "Öppna i helskärm",
+  "venueRotateMap": "Rotera kartan",
+  "venueOfflineMap": "Offlinekarta",
+  "startupLoading": "Startar appen",
   "@@locale": "sv"
 }

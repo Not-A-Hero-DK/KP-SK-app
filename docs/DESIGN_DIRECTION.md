@@ -10,7 +10,7 @@ The current [KP27 homepage](https://knudepunkt27.dk/) was visually inspected: it
 
 For 2027, propose a restrained space theme: charcoal and warm light surfaces, a strong red accent, orbit/route motifs in headers, and approved artwork in occasional feature areas. Use clear headings and solid backgrounds behind programme text. Keep familiar labels such as Programme, Book, and Help. The app must stay understandable when next year's theme changes.
 
-Use a distinct proposed teal accent for A Week, plus explicit event names/icons; teal is a design proposal, not a verified brand colour. Avoid also giving every programme area and format a strong competing colour. Give those text labels and consistent small icons, with deeper descriptors on item details.
+Use consistent category labels and icons. Avoid giving each programme area and format a competing colour.
 
 Use a readable sans-serif for navigation and programme lists. A serif option in the reader can provide an editorial feel. Define semantic tokens for surfaces, text, selection, status, event identity, spacing, type scale, and motion. Support light/dark modes and larger text. Decorative artwork must not reduce contrast or dominate everyday tasks.
 
@@ -39,7 +39,7 @@ Keep five bottom destinations: **Today · Programme · My KP · Book · Info**.
 - Book: library/download state, contents, reader, and PDF actions. Reading mode can reduce app navigation chrome while preserving a clear way back.
 - Info: maps, practical guide, travel, accessibility, safety, FAQ, and contacts.
 
-Keep the A Week / Knudepunkt / All filter in programme-related app chrome. A stay/order belongs to its actual event context; changing a programme filter must not silently hide an accommodation booking.
+Keep programme filters separate from account sections so an activity filter cannot hide an accommodation order.
 
 ## My stay and orders
 

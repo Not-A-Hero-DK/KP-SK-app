@@ -47,7 +47,7 @@ MyKP remains authoritative for participant identity, entitlement, and registrati
 | Entity | Minimum planned fields / ownership |
 | --- | --- |
 | Edition | Stable ID, display names, dates, timezone, content/theme versions, supported locales. |
-| Event | Stable ID, edition ID, name, dates, locations; A Week and KP have separate IDs. |
+| Event | Stable ID, edition ID, name, dates, locations; The app covers the official conference for the edition. |
 | Programme item / occurrence | Stable source ID, event ID, title/description, host IDs, nullable timing, location ID, area/format IDs, nullable complexity/interaction, revision, publication/cancellation state. Separate occurrences when one item runs more than once. |
 | Location / host | Stable ID; location access notes and map references; only approved public host details. |
 | Favourite | User or guest ID, occurrence ID, desired saved state, operation ID, server revision. |

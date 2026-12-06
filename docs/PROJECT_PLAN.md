@@ -10,7 +10,7 @@ This is a proposal for review, not an approved architecture or a promise about o
 
 Build a reliable, accessible conference companion for Android and iOS. Participants should be able to find activities, make a personal plan, read the conference book, and get practical help even with poor connectivity. Start with one edition, while keeping event branding and content reusable for future Knutepunkt / Knudepunkt / Solmukohta editions.
 
-The 2027 website places Knudepunkt on **4–7 March 2027 in Vejen**. A Week in Copenhagen runs **26 February–4 March**, with its own activities and locations. The first participant-ready release should therefore be available before A Week begins. These are published plans and should be reconfirmed before launch. [Event overview](https://knudepunkt27.dk/), [A Week](https://knudepunkt27.dk/a-week-in-copenhagen/).
+The 2027 edition takes place **4–7 March 2027 in Vejen**. Plan for participant testing before the conference. [Event overview](https://knudepunkt27.dk/).
 
 ## First-release scope
 
@@ -20,7 +20,6 @@ All of Mads's requested capability areas remain in the plan. English-only launch
 | --- | --- | --- |
 | Credits | About/Credits visibly says **“Developed by Mads Heimdal Thy · Not A Hero.”** Include book/content attribution and third-party licences separately. | Readable on both platforms, including offline. |
 | Full programme | All published items across all dates, including simultaneous activities; day agenda plus room/time timetable; search and filters. | Filtering can be cleared to reveal the complete published programme. Unscheduled items are labelled rather than assigned invented times. |
-| Two event experiences | Persistent **A Week / Knudepunkt / All** selector, explicit badges and distinct visual treatments within shared branding. | The distinction remains clear without colour, including search, favourites, and shared links. |
 | Programme descriptors | Area, format, complexity, and interaction; accessible text and icons. | Supported fields match the 2027 taxonomy and can vary by edition. |
 | Existing account | Sign in using the existing MyKP identity through an agreed integration. | Real test account works on Android and iOS; expiry, logout, and permissions tested. |
 | Personal schedule | Star/unstar items, see saved and confirmed activities, detect overlaps, and preserve choices offline. | Choices survive restart and reconcile after reconnecting; cancellation and time changes remain visible. |
@@ -55,12 +54,12 @@ The following are product proposals inferred from the published information, not
 | Food and daily essentials | Meal times, dietary guidance, accommodation/packing information, and quiet-area guidance belong in the practical guide. | Launch with approved content. |
 | Programme changes | Flag moved/cancelled saved activities; publish notices with timestamps. Opt-in reminders and push notices can follow the basic change feed. | In-app change visibility at launch; push is a later enhancement. |
 | Participation expectations | Explain complexity/interaction ratings and show sober-only requirements or other organiser-provided constraints. | Launch when data exists. |
-| Getting to A Week and KP | Copenhagen locations and shared onward-travel details need their own context. Link to journey planners rather than promise live transport data. | Launch. |
+| Getting to Knudepunkt | Link to venue and journey planners rather than promise live transport data. | Launch. |
 | First-timer guide | A short organiser-authored explanation of formats, parallel sessions, and community expectations helps newcomers. | Useful next step. |
 | Volunteer shifts | Optional private schedule entries could help participants with assigned duties. | Later, dependent on a source and access rules. |
 | Book/article discovery | Programme contributors could link directly to their writing. | Launch deep links; richer author discovery later. |
 
-Evidence: [programme descriptors](https://knudepunkt27.dk/program-events/), [travel, facilities and accessibility](https://knudepunkt27.dk/practical-info/), [safety and policies](https://knudepunkt27.dk/safety-and-policies/), [A Week](https://knudepunkt27.dk/a-week-in-copenhagen/), [registration](https://knudepunkt27.dk/tickets-registration/).
+Evidence: [programme descriptors](https://knudepunkt27.dk/program-events/), [travel, facilities and accessibility](https://knudepunkt27.dk/practical-info/), [safety and policies](https://knudepunkt27.dk/safety-and-policies/), [registration](https://knudepunkt27.dk/tickets-registration/).
 
 Treat website pitches and examples as proposals, not a confirmed timed schedule. Do not import stale travel details or safety instructions without an organiser review. The safety page contains an older-edition reference, which is a concrete reason to establish editorial ownership.
 

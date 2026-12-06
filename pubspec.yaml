@@ -1,7 +1,7 @@
 name: kp_sk_app
 description: The Knutepunkt, Knudepunkt and Solmukohta conference companion.
 publish_to: 'none'
-version: 0.1.0-beta.1+2
+version: 0.1.0-beta.2+3
 
 environment:
   sdk: ^3.14.0
@@ -11,11 +11,17 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  archive: ^4.0.7
+  crypto: ^3.0.8
   cupertino_ui: ^1.1.7
+  http: ^1.5.0
   intl: ^0.20.2
   material_ui: ^1.1.0
   path_provider: ^2.1.6
+  qr_flutter: 4.1.0
   web: ^1.1.1
+  xml: ^6.6.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:
@@ -26,4 +32,22 @@ flutter:
   generate: true
   uses-material-design: true
   assets:
-    - assets/programme_preview.json
+    - assets/venue/
+    - assets/brand/kp27-space.png
+    - assets/book/preview.epub
+    - assets/fonts/OFL-Lato.txt
+    - assets/fonts/OFL-CrimsonPro.txt
+    - assets/fonts/OFL-SourceCodePro.txt
+  fonts:
+    - family: Lato
+      fonts:
+        - asset: assets/fonts/Lato-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Lato-Bold.ttf
+          weight: 700
+    - family: Crimson Pro
+      fonts:
+        - asset: assets/fonts/CrimsonPro.ttf
+    - family: Source Code Pro
+      fonts:
+        - asset: assets/fonts/SourceCodePro.ttf

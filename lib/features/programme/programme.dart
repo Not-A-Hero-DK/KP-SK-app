@@ -1,108 +1,85 @@
-import 'dart:convert';
-
-import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 
+import '../backend/api_models.dart';
 import 'saved_activities_store.dart';
 
 export 'saved_activities_store.dart';
 
-enum ConferenceEvent { aWeek, knudepunkt }
-
-enum ProgrammeFormat {
-  presentation,
-  panel,
-  conversation,
-  workshop,
-  larp,
-  roomParty,
-  miscellaneous,
-}
-
-enum ProgrammeArea {
-  recreational,
-  operation,
-  engineering,
-  navigation,
-  research,
-}
-
 class Activity {
-  Activity.fromJson(Map<String, dynamic> json)
-    : id = json['id'] as String,
-      event = ConferenceEvent.values.byName(json['event'] as String),
-      title = json['title'] as String,
-      format = ProgrammeFormat.values.byName(json['format'] as String),
-      area = ProgrammeArea.values.byName(json['area'] as String),
-      start = _parseInstant(json['start'] as String),
-      end = _parseInstant(json['end'] as String),
-      room = json['room'] as String,
-      description = json['description'] as String,
-      complexity = json['complexity'] as int,
-      interaction = json['interaction'] as int {
-    if (id.isEmpty ||
-        !end.isAfter(start) ||
-        complexity < 1 ||
-        complexity > 5 ||
-        interaction < 1 ||
-        interaction > 5) {
-      throw FormatException('Invalid activity: $id');
-    }
-  }
+  Activity.fromProgrammeItem(ProgrammeItem item, String source)
+    : id = '$source#${item.id}',
+      title = item.name,
+      description = item.description,
+      programmeItem = item,
+      sessions = List.unmodifiable(
+        [...item.sessions]..sort((a, b) => a.start.compareTo(b.start)),
+      );
 
   final String id;
-  final ConferenceEvent event;
   final String title;
-  final ProgrammeFormat format;
-  final ProgrammeArea area;
-  final DateTime start;
-  final DateTime end;
-  final String room;
+  final ProgrammeItem programmeItem;
+  final List<ProgrammeSession> sessions;
   final String description;
-  final int complexity;
-  final int interaction;
 
   bool overlaps(Activity other) =>
-      id != other.id && start.isBefore(other.end) && other.start.isBefore(end);
-
-  static DateTime _parseInstant(String value) {
-    final instant = DateTime.parse(value);
-    if (!instant.isUtc) {
-      throw const FormatException('Activity time must include a UTC offset');
-    }
-    return instant;
-  }
-}
-
-Future<List<Activity>> loadPreviewProgramme() async {
-  final source = await rootBundle.loadString('assets/programme_preview.json');
-  final entries = jsonDecode(source) as List<dynamic>;
-  final activities = entries
-      .map((entry) => Activity.fromJson(entry as Map<String, dynamic>))
-      .toList();
-  if (activities.map((activity) => activity.id).toSet().length !=
-      activities.length) {
-    throw const FormatException('Duplicate activity IDs in preview');
-  }
-  activities.sort((first, second) {
-    final time = first.start.compareTo(second.start);
-    return time == 0 ? first.id.compareTo(second.id) : time;
-  });
-  return List.unmodifiable(activities);
+      id != other.id &&
+      sessions.any(
+        (session) => other.sessions.any(
+          (otherSession) =>
+              session.start.isBefore(otherSession.end) &&
+              otherSession.start.isBefore(session.end),
+        ),
+      );
 }
 
 class ProgrammeController extends ChangeNotifier {
-  ProgrammeController(this.activities, this._store, Set<String> saved)
-    : _saved = Set.of(saved);
+  ProgrammeController(
+    List<Activity> activities,
+    this._store,
+    Set<String> saved, {
+    this._refreshProgramme,
+    this.cacheTimestamp,
+    this.publicationStatus,
+  }) : _activities = activities,
+       _saved = Set.of(saved);
 
-  final List<Activity> activities;
+  List<Activity> _activities;
+  final Future<List<Activity>> Function()? _refreshProgramme;
   final SavedActivitiesStore _store;
   Set<String> _saved;
   bool _saving = false;
   bool _disposed = false;
+  bool _loading = false;
+  bool _loadFailed = false;
+  final DateTime? Function()? cacheTimestamp;
+  final bool? Function()? publicationStatus;
 
+  bool? get schedulePublished => publicationStatus?.call();
+
+  DateTime? get cachedAt => cacheTimestamp?.call();
+
+  List<Activity> get activities => _activities;
+  bool get isLive => _refreshProgramme != null;
+  bool get loading => _loading;
+  bool get loadFailed => _loadFailed;
   bool get saving => _saving;
   bool isSaved(Activity activity) => _saved.contains(activity.id);
+
+  Future<void> refresh() async {
+    final load = _refreshProgramme;
+    if (load == null || _loading) return;
+    _loading = true;
+    _loadFailed = false;
+    notifyListeners();
+    try {
+      _activities = await load();
+    } catch (_) {
+      _loadFailed = true;
+    } finally {
+      _loading = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
 
   bool hasConflict(Activity activity) =>
       isSaved(activity) &&

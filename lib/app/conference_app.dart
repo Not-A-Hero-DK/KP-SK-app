@@ -1,13 +1,26 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     show GlobalWidgetsLocalizations;
 import 'package:material_ui/material_ui.dart';
 
+import '../features/account/my_kp_screen.dart';
+import '../features/backend/conference_api.dart';
+import '../features/book/book_screen.dart';
+import '../features/contacts/contact_share_screen.dart';
+import '../features/contacts/saved_contacts_screen.dart';
 import '../features/programme/programme.dart';
 import '../features/programme/programme_screen.dart';
+import '../features/settings/settings_screen.dart';
+import '../features/today/today_screen.dart';
+import '../features/venue/venue_maps_screen.dart';
+import '../features/info/information_screen.dart';
 import '../l10n/generated/app_localizations.dart';
 import 'edition.dart';
+import 'startup_splash.dart';
 
 // Add locales here once their catalogues are reviewed for release.
 const _defaultLocale = Locale('en');
@@ -18,38 +31,152 @@ class ConferenceApp extends StatefulWidget {
     super.key,
     required this.store,
     this.edition = ConferenceEdition.kp2027,
-    this.loadProgramme = loadPreviewProgramme,
-  });
+    this.backend,
+    this.backendLoader,
+    this.preferencesStore,
+    this.contactsStore,
+  }) : assert(backend == null || backendLoader == null);
 
   final SavedActivitiesStore store;
   final ConferenceEdition edition;
-  final Future<List<Activity>> Function() loadProgramme;
+  final ConferenceApi? backend;
+  final Future<ConferenceApi?> Function()? backendLoader;
+  final AppPreferencesStore? preferencesStore;
+  final SavedContactsStore? contactsStore;
 
   @override
   State<ConferenceApp> createState() => _ConferenceAppState();
 }
 
 class _ConferenceAppState extends State<ConferenceApp> {
+  static const _splashDelay = Duration(milliseconds: 300);
   late Future<void> _initialization;
+  Timer? _splashTimer;
+  bool _showStartupSplash = false;
+  ConferenceApi? _backend;
+  bool _backendReady = false;
   ProgrammeController? _controller;
+  final _preferences = ValueNotifier(const AppPreferences());
+  Future<void> _pendingPreferenceWrite = Future.value();
+
+  Future<bool> _updatePreferences(AppPreferences value) async {
+    _preferences.value = value;
+    setState(() {});
+    final store = widget.preferencesStore;
+    if (store == null) return true;
+    final write = _pendingPreferenceWrite.then((_) => store.write(value));
+    _pendingPreferenceWrite = write.then<void>((_) {}, onError: (Object _) {});
+    try {
+      await write;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void _openOffline(BuildContext context, ProgrammeController controller) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => OfflineStatusScreen(controller: controller),
+      ),
+    );
+  }
+
+  void _openSettings(BuildContext context, ProgrammeController controller) {
+    final navigator = Navigator.of(context);
+    navigator.push(
+      MaterialPageRoute<void>(
+        builder: (context) => SettingsScreen(
+          preferences: _preferences,
+          onChanged: _updatePreferences,
+          showOfflineGuide: () => navigator.push(
+            MaterialPageRoute<void>(
+              builder: (context) => OfflineStatusScreen(controller: controller),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
-    _initialization = _initialize();
+    _backend = widget.backend;
+    _backendReady = widget.backendLoader == null;
+    _startInitialization();
+  }
+
+  void _startInitialization() {
+    _showStartupSplash = false;
+    _splashTimer?.cancel();
+    _splashTimer = Timer(_splashDelay, () {
+      if (mounted) setState(() => _showStartupSplash = true);
+    });
+    _initialization = _initialize().whenComplete(() => _splashTimer?.cancel());
   }
 
   Future<void> _initialize() async {
-    final activities = await widget.loadProgramme();
-    final saved = await widget.store.read();
-    if (mounted) {
-      _controller = ProgrammeController(activities, widget.store, saved);
+    if (!_backendReady) {
+      final loaded = await widget.backendLoader!();
+      if (!mounted) {
+        loaded?.close();
+        return;
+      }
+      _backend = loaded;
+      _backendReady = true;
     }
+    final backend = _backend;
+    final cached = backend is CachedProgrammeApi
+        ? await backend.loadCachedProgramme()
+        : null;
+    final activities = [
+      if (backend != null)
+        for (final item in cached?.items ?? const [])
+          Activity.fromProgrammeItem(item, backend.programmeSource),
+    ];
+    final saved = await widget.store.read();
+    AppPreferences? savedPreferences;
+    try {
+      savedPreferences = await widget.preferencesStore?.read();
+    } catch (_) {
+      // Invalid preferences must not block opening the guide.
+    }
+    if (!mounted) return;
+    if (savedPreferences != null) {
+      _preferences.value = savedPreferences;
+      setState(() {});
+    }
+    final controller = ProgrammeController(
+      activities,
+      widget.store,
+      saved,
+      cacheTimestamp: backend is CachedProgrammeApi
+          ? () => backend.lastProgrammeSavedAt
+          : null,
+      publicationStatus: backend is ProgrammePublicationApi
+          ? () => backend.schedulePublished
+          : null,
+      refreshProgramme: backend == null
+          ? null
+          : () async {
+              final items = await backend.loadProgramme();
+              return [
+                for (final item in items)
+                  Activity.fromProgrammeItem(item, backend.programmeSource),
+              ];
+            },
+    );
+    _controller = controller;
+    if (controller.isLive) unawaited(controller.refresh());
   }
 
   @override
   void dispose() {
     _controller?.dispose();
+    _preferences.dispose();
+    _splashTimer?.cancel();
+    _backend?.close();
     super.dispose();
   }
 
@@ -58,8 +185,15 @@ class _ConferenceAppState extends State<ConferenceApp> {
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       debugShowCheckedModeBanner: false,
-      theme: widget.edition.theme(Brightness.light),
-      darkTheme: widget.edition.theme(Brightness.dark),
+      theme: widget.edition.theme(
+        Brightness.light,
+        colourBlind: _preferences.value.colourBlind,
+      ),
+      darkTheme: widget.edition.theme(
+        Brightness.dark,
+        colourBlind: _preferences.value.colourBlind,
+      ),
+      themeMode: _preferences.value.themeMode,
       localizationsDelegates: const [
         AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
@@ -76,9 +210,14 @@ class _ConferenceAppState extends State<ConferenceApp> {
             return _ConferenceShell(
               edition: widget.edition,
               controller: controller,
+              backend: _backend,
+              contactsStore: widget.contactsStore,
+              onSettings: (context) => _openSettings(context, controller),
+              onOffline: (context) => _openOffline(context, controller),
             );
           }
-          if (snapshot.hasError) {
+          if (snapshot.connectionState == ConnectionState.done &&
+              snapshot.hasError) {
             return Scaffold(
               body: SafeArea(
                 child: Center(
@@ -87,11 +226,13 @@ class _ConferenceAppState extends State<ConferenceApp> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(strings.loadError, textAlign: TextAlign.center),
+                        Text(
+                          strings.savedActivitiesLoadError,
+                          textAlign: TextAlign.center,
+                        ),
                         const SizedBox(height: 12),
                         FilledButton(
-                          onPressed: () =>
-                              setState(() => _initialization = _initialize()),
+                          onPressed: () => setState(_startInitialization),
                           child: Text(strings.retry),
                         ),
                       ],
@@ -101,10 +242,14 @@ class _ConferenceAppState extends State<ConferenceApp> {
               ),
             );
           }
-          return Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(semanticsLabel: strings.loading),
-            ),
+          if (!_showStartupSplash) {
+            return Scaffold(
+              backgroundColor: Theme.of(context).colorScheme.surface,
+            );
+          }
+          return StartupSplash(
+            title: strings.appTitle,
+            loadingLabel: strings.startupLoading,
           );
         },
       ),
@@ -115,10 +260,21 @@ class _ConferenceAppState extends State<ConferenceApp> {
 enum _Destination { today, programme, myKp, book, info }
 
 class _ConferenceShell extends StatefulWidget {
-  const _ConferenceShell({required this.edition, required this.controller});
+  const _ConferenceShell({
+    required this.edition,
+    required this.controller,
+    required this.backend,
+    required this.onSettings,
+    required this.onOffline,
+    required this.contactsStore,
+  });
 
   final ConferenceEdition edition;
   final ProgrammeController controller;
+  final ConferenceApi? backend;
+  final void Function(BuildContext) onSettings;
+  final void Function(BuildContext) onOffline;
+  final SavedContactsStore? contactsStore;
 
   @override
   State<_ConferenceShell> createState() => _ConferenceShellState();
@@ -128,6 +284,7 @@ class _ConferenceShellState extends State<_ConferenceShell> {
   _Destination _destination = _Destination.today;
   bool _savedOnly = false;
   int _filterReset = 0;
+  bool _bookOpened = false;
 
   void _openProgramme({required bool savedOnly}) {
     setState(() {
@@ -157,239 +314,119 @@ class _ConferenceShellState extends State<_ConferenceShell> {
       Icons.info_outline_rounded,
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          '${strings.appTitle}  ${edition.year}',
-          style: theme.textTheme.titleLarge,
-        ),
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1),
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: IndexedStack(
-              index: _destination.index,
-              children: [
-                _TodayPage(
-                  edition: edition,
-                  onProgramme: () => _openProgramme(savedOnly: false),
-                ),
-                ProgrammeScreen(
-                  key: ValueKey(_filterReset),
-                  edition: edition,
-                  controller: widget.controller,
-                  savedOnly: _savedOnly,
-                  onViewChanged: (value) => setState(() => _savedOnly = value),
-                ),
-                _GuidePage(
-                  title: strings.myKp,
-                  children: [
-                    Text(strings.myKpIntro, style: theme.textTheme.bodyLarge),
-                    const SizedBox(height: 16),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _openProgramme(savedOnly: true),
-                      icon: const Icon(Icons.star_outline_rounded),
-                      label: Text(strings.mySchedule),
-                    ),
-                    const SizedBox(height: 28),
-                    _GuideSection(
-                      title: strings.stayAndOrders,
-                      body: strings.stayAndOrdersPending,
-                    ),
-                  ],
-                ),
-                _GuidePage(
-                  title: strings.bookTitle,
-                  children: [
-                    _GuideSection(
-                      icon: Icons.auto_stories_outlined,
-                      body: strings.bookPending,
-                    ),
-                  ],
-                ),
-                _GuidePage(
-                  title: strings.editionGuide,
-                  children: [
-                    _GuideSection(
-                      icon: Icons.place_outlined,
-                      title: strings.venueName,
-                      body: strings.venueAddress,
-                    ),
-                    _GuideSection(
-                      title: strings.firstEvent,
-                      body: strings.weekVenue,
-                    ),
-                    _GuideSection(
-                      title: strings.credits,
-                      body: strings.developmentCredit,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _destination.index,
-        labelBehavior: MediaQuery.textScalerOf(context).scale(14) > 17
-            ? NavigationDestinationLabelBehavior.onlyShowSelected
-            : NavigationDestinationLabelBehavior.alwaysShow,
-        onDestinationSelected: (index) =>
-            setState(() => _destination = _Destination.values[index]),
-        destinations: [
-          for (var index = 0; index < labels.length; index++)
-            NavigationDestination(
-              icon: Icon(icons[index]),
-              label: labels[index],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TodayPage extends StatelessWidget {
-  const _TodayPage({required this.edition, required this.onProgramme});
-
-  final ConferenceEdition edition;
-  final VoidCallback onProgramme;
-
-  @override
-  Widget build(BuildContext context) {
-    final strings = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(22),
-          child: ColoredBox(
-            color: const Color(0xff252523),
-            child: CustomPaint(
-              painter: _OrbitPainter(edition.knudepunktAccent),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 26, 24, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      strings.edition,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: const Color(0xffffaca1),
-                        letterSpacing: 1.4,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value:
+          (theme.brightness == Brightness.dark
+                  ? SystemUiOverlayStyle.light
+                  : SystemUiOverlayStyle.dark)
+              .copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
+        body: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: IndexedStack(
+                index: _destination.index,
+                children: [
+                  TodayScreen(
+                    edition: edition,
+                    controller: widget.controller,
+                    onProgramme: () => _openProgramme(savedOnly: false),
+                    onGuide: () =>
+                        setState(() => _destination = _Destination.info),
+                    onMap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const VenueMapsScreen(),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      strings.welcome,
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        color: const Color(0xfffffaf2),
-                        fontWeight: FontWeight.w700,
-                        height: 1.04,
-                      ),
+                    onOffline: () => widget.onOffline(context),
+                  ),
+                  ProgrammeScreen(
+                    key: ValueKey(_filterReset),
+                    edition: edition,
+                    controller: widget.controller,
+                    savedOnly: _savedOnly,
+                    onViewChanged: (value) =>
+                        setState(() => _savedOnly = value),
+                  ),
+                  if (widget.backend case final backend?)
+                    MyKpScreen(
+                      api: backend,
+                      edition: edition,
+                      programme: widget.controller,
+                      active: _destination == _Destination.myKp,
+                      contactsStore: widget.contactsStore,
+                      onSchedule: () => _openProgramme(savedOnly: true),
+                    )
+                  else
+                    _GuidePage(
+                      title: strings.myKp,
+                      children: [
+                        _GuideSection(
+                          icon: Icons.login,
+                          title: strings.signIn,
+                          body: strings.accountBackendUnavailable,
+                        ),
+                        TextButton.icon(
+                          onPressed: () => openContactSharing(context),
+                          icon: const Icon(Icons.qr_code),
+                          label: Text(strings.shareMyContact),
+                        ),
+                        if (widget.contactsStore case final store?)
+                          TextButton.icon(
+                            onPressed: () => openSavedContacts(context, store),
+                            icon: const Icon(Icons.contacts_outlined),
+                            label: Text(strings.savedContacts),
+                          ),
+                        Text(
+                          strings.myKpIntro,
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.tonalIcon(
+                          onPressed: () => _openProgramme(savedOnly: true),
+                          icon: const Icon(Icons.star_outline_rounded),
+                          label: Text(strings.viewSavedProgramme),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 14),
-                    Text(
-                      strings.editionWelcome,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: const Color(0xffeee5d8),
-                      ),
-                    ),
-                  ],
-                ),
+                  if (_bookOpened)
+                    const BookScreen()
+                  else
+                    const SizedBox.shrink(),
+                  InformationScreen(
+                    onOffline: () => widget.onOffline(context),
+                    onSettings: () => widget.onSettings(context),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        const SizedBox(height: 22),
-        _EditionEvent(
-          event: ConferenceEvent.aWeek,
-          edition: edition,
-          title: strings.firstEvent,
-          subtitle: strings.firstVenue,
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Divider(height: 1, thickness: 1),
+            NavigationBar(
+              selectedIndex: _destination.index,
+              labelBehavior: MediaQuery.textScalerOf(context).scale(14) > 17
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
+              onDestinationSelected: (index) => setState(() {
+                _destination = _Destination.values[index];
+                if (_destination == _Destination.book) _bookOpened = true;
+              }),
+              destinations: [
+                for (var index = 0; index < labels.length; index++)
+                  NavigationDestination(
+                    icon: Icon(icons[index]),
+                    label: labels[index],
+                  ),
+              ],
+            ),
+          ],
         ),
-        const Divider(),
-        _EditionEvent(
-          event: ConferenceEvent.knudepunkt,
-          edition: edition,
-          title: strings.mainEvent,
-          subtitle: strings.mainVenue,
-        ),
-        const SizedBox(height: 24),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: FilledButton.icon(
-            onPressed: onProgramme,
-            icon: const Icon(Icons.calendar_month_outlined),
-            label: Text(strings.browseProgramme),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _OrbitPainter extends CustomPainter {
-  const _OrbitPainter(this.accent);
-
-  final Color accent;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    // A quiet orbital motif echoes the edition without putting artwork behind body text.
-    final centre = Offset(size.width * 1.13, size.height * .14);
-    final orbit = Paint()
-      ..color = Colors.white.withValues(alpha: .12)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    for (final radius in [63.0, 95.0, 126.0]) {
-      canvas.drawCircle(centre, radius, orbit);
-    }
-    canvas.drawCircle(
-      centre.translate(-94, 14),
-      5,
-      Paint()..color = Color.lerp(accent, Colors.white, .44)!,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_OrbitPainter oldDelegate) => accent != oldDelegate.accent;
-}
-
-class _EditionEvent extends StatelessWidget {
-  const _EditionEvent({
-    required this.event,
-    required this.edition,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final ConferenceEvent event;
-  final ConferenceEdition edition;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          EventBadge(event: event, edition: edition),
-          const SizedBox(height: 6),
-          Text(title, style: text.titleMedium),
-          Text(subtitle, style: text.bodyMedium),
-        ],
       ),
     );
   }
@@ -405,7 +442,16 @@ class _GuidePage extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
     children: [
-      Text(title, style: Theme.of(context).textTheme.headlineMedium),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+          ),
+        ],
+      ),
       const SizedBox(height: 14),
       ...children,
     ],

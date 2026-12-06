@@ -2,6 +2,11 @@
 set -euo pipefail
 umask 077
 
+if [[ -e assets/venue/preview-ground.webp || -e assets/venue/preview-basement.webp ]]; then
+  echo "This checkout contains local-only venue preview maps. Move them out of assets/venue before a store build." >&2
+  exit 1
+fi
+
 : "${PLAY_PACKAGE_NAME:?Set the PLAY_PACKAGE_NAME repository variable}"
 : "${ANDROID_UPLOAD_KEYSTORE_B64:?Configure the Android upload keystore}"
 : "${ANDROID_UPLOAD_STORE_PASSWORD:?Configure the Android keystore password}"
@@ -21,6 +26,7 @@ printf '%s' "$ANDROID_UPLOAD_KEYSTORE_B64" | base64 --decode > "$KP_ANDROID_KEYS
 unset ANDROID_UPLOAD_KEYSTORE_B64
 
 flutter build appbundle --release --no-pub \
+  --dart-define="KP_API_URL=${KP_API_URL:-https://mykp.knudepunkt27.dk}" \
   --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
 if ! jarsigner -J-Duser.language=en -verify build/app/outputs/bundle/release/app-release.aab |
   grep -Fx 'jar verified.' >/dev/null; then

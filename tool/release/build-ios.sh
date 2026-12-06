@@ -2,6 +2,11 @@
 set -euo pipefail
 umask 077
 
+if [[ -e assets/venue/preview-ground.webp || -e assets/venue/preview-basement.webp ]]; then
+  echo "This checkout contains local-only venue preview maps. Move them out of assets/venue before a store build." >&2
+  exit 1
+fi
+
 : "${IOS_TEAM_ID:?Set the IOS_TEAM_ID repository variable}"
 : "${IOS_BUNDLE_ID:?Set the IOS_BUNDLE_ID repository variable}"
 : "${IOS_DISTRIBUTION_P12_B64:?Configure the iOS distribution certificate and private key}"

@@ -11,9 +11,9 @@ void main() {
 
     final store = FileSavedActivitiesStore(directory: storageDirectory);
     expect(await store.read(), isEmpty);
-    await store.write({'a-week-activity', 'kp-activity'});
+    await store.write({'another-kp-activity', 'kp-activity'});
     expect(await FileSavedActivitiesStore(directory: storageDirectory).read(), {
-      'a-week-activity',
+      'another-kp-activity',
       'kp-activity',
     });
 
