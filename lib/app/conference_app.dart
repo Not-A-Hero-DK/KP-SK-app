@@ -1,21 +1,29 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/account/my_kp_screen.dart';
+import '../features/backend/api_models.dart';
 import '../features/backend/conference_api.dart';
 import '../features/book/book_screen.dart';
+import '../features/book/book_updates.dart';
+import '../features/book/offline_downloads_screen.dart';
+import '../features/contacts/contact_draft.dart';
 import '../features/contacts/contact_share_screen.dart';
 import '../features/contacts/saved_contacts_screen.dart';
 import '../features/programme/programme.dart';
 import '../features/programme/programme_screen.dart';
+import '../features/notifications/push_notifications.dart';
+import '../features/reminders/programme_reminder_scope.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/today/today_screen.dart';
-import '../features/venue/venue_maps_screen.dart';
+import '../features/today/today_announcements.dart';
 import '../features/info/information_screen.dart';
 import '../l10n/conference_localizations.dart';
 import '../l10n/generated/app_localizations.dart';
+import 'conference_page_header.dart';
 import 'conference_upgrade_alert.dart';
 import 'edition.dart';
 import 'startup_splash.dart';
@@ -30,6 +38,8 @@ class ConferenceApp extends StatefulWidget {
     this.backendLoader,
     this.preferencesStore,
     this.contactsStore,
+    this.contactDrafts,
+    this.todayAnnouncements,
   }) : assert(backend == null || backendLoader == null);
 
   final SavedActivitiesStore store;
@@ -38,6 +48,8 @@ class ConferenceApp extends StatefulWidget {
   final Future<ConferenceApi?> Function()? backendLoader;
   final AppPreferencesStore? preferencesStore;
   final SavedContactsStore? contactsStore;
+  final ContactDraftRepository? contactDrafts;
+  final ValueListenable<List<TodayAnnouncement>>? todayAnnouncements;
 
   @override
   State<ConferenceApp> createState() => _ConferenceAppState();
@@ -54,13 +66,59 @@ class _ConferenceAppState extends State<ConferenceApp> {
   bool _showStartupSplash = false;
   ConferenceApi? _backend;
   bool _backendReady = false;
+  late final _bookUpdates = BookScreen.configuredPreviewUpdates();
+  int _bookDownloadGeneration = 0;
   ProgrammeController? _controller;
+  final _reminders = ProgrammeReminderScheduler();
+  List<ProgrammeItem>? _registeredActivities;
+  int _reminderAccountRequest = 0;
+  int _reminderPermissionRevision = 0;
+
+  Future<bool> _requestReminderPermission() async {
+    final allowed = await _reminders.requestPermission();
+    if (allowed && mounted) {
+      setState(() => _reminderPermissionRevision++);
+    }
+    return allowed;
+  }
+
+  void _updateReminderActivities(List<ProgrammeItem> items) {
+    _reminderAccountRequest++;
+    if (mounted) {
+      setState(() => _registeredActivities = List.unmodifiable(items));
+    }
+  }
+
+  Future<void> _refreshReminderAccount() async {
+    final backend = _backend;
+    if (!_reminders.supported ||
+        backend == null ||
+        _preferences.value.reminderLeadMinutes == null) {
+      return;
+    }
+    final request = ++_reminderAccountRequest;
+    try {
+      final account = await backend.loadAccount();
+      if (mounted && request == _reminderAccountRequest) {
+        _updateReminderActivities(account?.scheduledActivities ?? const []);
+      }
+    } catch (_) {
+      // A network failure does not invalidate previously queued reminders.
+    }
+  }
+
   final _preferences = ValueNotifier(const AppPreferences());
   Future<void> _pendingPreferenceWrite = Future.value();
 
   Future<bool> _updatePreferences(AppPreferences value) async {
+    final previous = _preferences.value;
     _preferences.value = value;
     setState(() {});
+    if (value.reminderLeadMinutes == null) {
+      _reminderAccountRequest++;
+    } else if (previous.reminderLeadMinutes == null) {
+      unawaited(_refreshReminderAccount());
+    }
     final store = widget.preferencesStore;
     if (store == null) return true;
     final write = _pendingPreferenceWrite.then((_) => store.write(value));
@@ -73,30 +131,25 @@ class _ConferenceAppState extends State<ConferenceApp> {
     }
   }
 
-  void _openOffline(BuildContext context, ProgrammeController controller) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => OfflineStatusScreen(controller: controller),
-      ),
-    );
-  }
-
-  void _openSettings(BuildContext context, ProgrammeController controller) {
+  void _openSettings(BuildContext context) {
     final navigator = Navigator.of(context);
     navigator.push(
       MaterialPageRoute<void>(
-        builder: (context) => ListenableBuilder(
-          listenable: controller,
-          builder: (_, _) => SettingsScreen(
-            preferences: _preferences,
-            onChanged: _updatePreferences,
-            programmeActivities: controller.schedulePublished == false
-                ? const []
-                : controller.activities,
-            showOfflineGuide: () => navigator.push(
-              MaterialPageRoute<void>(
-                builder: (context) =>
-                    OfflineStatusScreen(controller: controller),
+        builder: (context) => SettingsScreen(
+          preferences: _preferences,
+          onChanged: _updatePreferences,
+          reminderScheduler: _reminders,
+          requestReminderPermission: _reminders.supported
+              ? _requestReminderPermission
+              : null,
+          showDownloads: () => navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) => OfflineDownloadsScreen(
+                programme: _controller,
+                updates: _bookUpdates,
+                onRemoved: () {
+                  if (mounted) setState(() => _bookDownloadGeneration++);
+                },
               ),
             ),
           ),
@@ -170,6 +223,7 @@ class _ConferenceAppState extends State<ConferenceApp> {
           ? null
           : () async {
               final items = await backend.loadProgramme();
+              unawaited(_refreshReminderAccount());
               return [
                 for (final item in items)
                   Activity.fromProgrammeItem(item, backend.programmeSource),
@@ -232,13 +286,27 @@ class _ConferenceAppState extends State<ConferenceApp> {
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appTitle,
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        final root = PushNotificationsViewport(child: child!);
+        final percent = _preferences.value.appTextPercent;
+        if (percent == null) return root;
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(
+            textScaler: AppTextScaler(media.textScaler, percent),
+          ),
+          child: root,
+        );
+      },
       theme: widget.edition.theme(
         Brightness.light,
         colourBlind: _preferences.value.colourBlind,
+        showBadgeText: _preferences.value.showBadgeText,
       ),
       darkTheme: widget.edition.theme(
         Brightness.dark,
         colourBlind: _preferences.value.colourBlind,
+        showBadgeText: _preferences.value.showBadgeText,
       ),
       themeMode: _preferences.value.themeMode,
       localizationsDelegates: conferenceLocalizationsDelegates,
@@ -253,13 +321,48 @@ class _ConferenceAppState extends State<ConferenceApp> {
         builder: (context, snapshot) {
           final strings = AppLocalizations.of(context)!;
           if (_controller case final controller?) {
-            final shell = _ConferenceShell(
-              edition: widget.edition,
+            final shell = ProgrammeReminderScope(
+              scheduler: _reminders,
               controller: controller,
-              backend: _backend,
-              contactsStore: widget.contactsStore,
-              onSettings: (context) => _openSettings(context, controller),
-              onOffline: (context) => _openOffline(context, controller),
+              leadMinutes: _preferences.value.reminderLeadMinutes,
+              permissionRevision: _reminderPermissionRevision,
+              registered: _registeredActivities,
+              child: _ConferenceShell(
+                edition: widget.edition,
+                controller: controller,
+                backend: _backend,
+                contactsStore: widget.contactsStore,
+                contactDrafts: widget.contactDrafts,
+                onSettings: _openSettings,
+                todayAnnouncements: widget.todayAnnouncements,
+                dismissedTodayNewsIds: _preferences.value.dismissedTodayNewsIds,
+                onDismissTodayNews: (id) => unawaited(
+                  _updatePreferences(
+                    _preferences.value.copyWith(
+                      dismissedTodayNewsIds: {
+                        ..._preferences.value.dismissedTodayNewsIds,
+                        id,
+                      },
+                    ),
+                  ),
+                ),
+                bookUpdates: _bookUpdates,
+                allowMobileDownloads: _preferences.value.allowMobileDownloads,
+                bookDownloadGeneration: _bookDownloadGeneration,
+                onScheduledActivitiesChanged: _updateReminderActivities,
+                hideTimetableTip: _preferences.value.hideTimetableTip,
+                programmeLayout: _preferences.value.programmeLayout,
+                onProgrammeLayoutChanged: (layout) => unawaited(
+                  _updatePreferences(
+                    _preferences.value.copyWith(programmeLayout: layout),
+                  ),
+                ),
+                onHideTimetableTip: () => unawaited(
+                  _updatePreferences(
+                    _preferences.value.copyWith(hideTimetableTip: true),
+                  ),
+                ),
+              ),
             );
             final upgrader = _storeUpgrader;
             return upgrader == null
@@ -315,16 +418,38 @@ class _ConferenceShell extends StatefulWidget {
     required this.controller,
     required this.backend,
     required this.onSettings,
-    required this.onOffline,
+    required this.todayAnnouncements,
+    required this.dismissedTodayNewsIds,
+    required this.onDismissTodayNews,
+    required this.bookUpdates,
+    required this.allowMobileDownloads,
+    required this.bookDownloadGeneration,
+    required this.onScheduledActivitiesChanged,
+    required this.hideTimetableTip,
+    required this.onHideTimetableTip,
+    required this.programmeLayout,
+    required this.onProgrammeLayoutChanged,
     required this.contactsStore,
+    required this.contactDrafts,
   });
 
   final ConferenceEdition edition;
   final ProgrammeController controller;
   final ConferenceApi? backend;
   final void Function(BuildContext) onSettings;
-  final void Function(BuildContext) onOffline;
+  final ValueListenable<List<TodayAnnouncement>>? todayAnnouncements;
+  final Set<String> dismissedTodayNewsIds;
+  final ValueChanged<String> onDismissTodayNews;
+  final BookUpdates? bookUpdates;
+  final bool allowMobileDownloads;
+  final int bookDownloadGeneration;
+  final ValueChanged<List<ProgrammeItem>> onScheduledActivitiesChanged;
+  final bool hideTimetableTip;
+  final VoidCallback onHideTimetableTip;
+  final ProgrammeLayout programmeLayout;
+  final ValueChanged<ProgrammeLayout> onProgrammeLayoutChanged;
   final SavedContactsStore? contactsStore;
+  final ContactDraftRepository? contactDrafts;
 
   @override
   State<_ConferenceShell> createState() => _ConferenceShellState();
@@ -333,22 +458,36 @@ class _ConferenceShell extends StatefulWidget {
 class _ConferenceShellState extends State<_ConferenceShell> {
   _Destination _destination = _Destination.today;
   bool _savedOnly = false;
-  int _filterReset = 0;
+  bool _showsTimetable = false;
   bool _bookOpened = false;
 
-  void _openProgramme({required bool savedOnly}) {
-    setState(() {
-      _destination = _Destination.programme;
-      _savedOnly = savedOnly;
-      _filterReset++;
-    });
-  }
+  Widget _today(BuildContext context, List<TodayAnnouncement> announcements) =>
+      TodayScreen(
+        edition: widget.edition,
+        controller: widget.controller,
+        announcements: announcements,
+        dismissedNewsIds: widget.dismissedTodayNewsIds,
+        onDismissNews: widget.onDismissTodayNews,
+        active: _destination == _Destination.today,
+        onUpdates: () => openEventUpdates(context),
+        onAboutApp: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => const AboutConferenceScreen()),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final edition = widget.edition;
+    final hideTimetableNavigation =
+        _destination == _Destination.programme &&
+        !_savedOnly &&
+        _showsTimetable &&
+        widget.controller.schedulePublished != false &&
+        widget.controller.activities.any((item) => item.sessions.isNotEmpty) &&
+        isNarrowNativePhone(context) &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
     final roomyPage =
         _destination == _Destination.today ||
         _destination == _Destination.programme;
@@ -393,23 +532,24 @@ class _ConferenceShellState extends State<_ConferenceShell> {
                 child: IndexedStack(
                   index: _destination.index,
                   children: [
-                    TodayScreen(
-                      edition: edition,
-                      controller: widget.controller,
-                      onProgramme: () => _openProgramme(savedOnly: false),
-                      onSavedProgramme: () => _openProgramme(savedOnly: true),
-                      active: _destination == _Destination.today,
-                      onUpdates: () => openEventUpdates(context),
-                      onMap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const VenueMapsScreen(),
-                        ),
-                      ),
-                      onOffline: () => widget.onOffline(context),
-                    ),
+                    if (widget.todayAnnouncements case final announcements?)
+                      ValueListenableBuilder(
+                        valueListenable: announcements,
+                        builder: (context, items, _) => _today(context, items),
+                      )
+                    else
+                      _today(context, const []),
                     ProgrammeScreen(
-                      key: ValueKey(_filterReset),
                       active: _destination == _Destination.programme,
+                      hideTimetableTip: widget.hideTimetableTip,
+                      onHideTimetableTip: widget.onHideTimetableTip,
+                      preferredLayout: widget.programmeLayout,
+                      onLayoutChanged: widget.onProgrammeLayoutChanged,
+                      onTimetableChanged: (value) {
+                        if (_showsTimetable != value) {
+                          setState(() => _showsTimetable = value);
+                        }
+                      },
                       edition: edition,
                       controller: widget.controller,
                       savedOnly: _savedOnly,
@@ -422,29 +562,46 @@ class _ConferenceShellState extends State<_ConferenceShell> {
                         edition: edition,
                         programme: widget.controller,
                         active: _destination == _Destination.myKp,
+                        onScheduledActivitiesChanged:
+                            widget.onScheduledActivitiesChanged,
                       )
                     else
-                      _GuidePage(
-                        title: strings.myKp,
+                      ListView(
                         children: [
-                          _GuideSection(
-                            icon: Icons.login,
+                          ConferencePageHeader(
                             title: strings.signIn,
-                            body: strings.accountBackendUnavailable,
+                            brand: edition.brand,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: _GuideSection(
+                              icon: Icons.login,
+                              body: strings.accountBackendUnavailable,
+                            ),
                           ),
                         ],
                       ),
                     if (_bookOpened)
-                      const BookScreen()
+                      BookScreen(
+                        key: ValueKey(widget.bookDownloadGeneration),
+                        updates: widget.bookUpdates,
+                        allowMobileDownloads: widget.allowMobileDownloads,
+                      )
                     else
                       const SizedBox.shrink(),
                     InformationScreen(
-                      onShareContact: () => openContactSharing(context),
+                      onShareContact: () => openContactSharing(
+                        context,
+                        drafts: widget.contactDrafts,
+                      ),
                       onSavedContacts: switch (widget.contactsStore) {
-                        final store? => () => openSavedContacts(context, store),
+                        final store? => () => openSavedContacts(
+                          context,
+                          store,
+                          drafts: widget.contactDrafts,
+                        ),
                         null => null,
                       },
-                      onOffline: () => widget.onOffline(context),
                       onSettings: () => widget.onSettings(context),
                     ),
                   ],
@@ -453,75 +610,53 @@ class _ConferenceShellState extends State<_ConferenceShell> {
             ),
           ),
         ),
-        bottomNavigationBar: ColoredBox(
-          color: theme.colorScheme.surfaceContainer,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Divider(height: 1, thickness: 1),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: NavigationBar(
-                    selectedIndex: _destination.index,
-                    labelBehavior:
-                        MediaQuery.textScalerOf(context).scale(14) > 17
-                        ? NavigationDestinationLabelBehavior.onlyShowSelected
-                        : NavigationDestinationLabelBehavior.alwaysShow,
-                    onDestinationSelected: (index) => setState(() {
-                      _destination = _Destination.values[index];
-                      if (_destination == _Destination.book) _bookOpened = true;
-                    }),
-                    destinations: [
-                      for (var index = 0; index < labels.length; index++)
-                        NavigationDestination(
-                          icon: Icon(icons[index]),
-                          selectedIcon: Icon(selectedIcons[index]),
-                          label: labels[index],
+        bottomNavigationBar: hideTimetableNavigation
+            ? null
+            : ColoredBox(
+                color: theme.colorScheme.surfaceContainer,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Divider(height: 1, thickness: 1),
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: NavigationBar(
+                          selectedIndex: _destination.index,
+                          labelBehavior:
+                              MediaQuery.textScalerOf(context).scale(14) > 17
+                              ? NavigationDestinationLabelBehavior
+                                    .onlyShowSelected
+                              : NavigationDestinationLabelBehavior.alwaysShow,
+                          onDestinationSelected: (index) => setState(() {
+                            _destination = _Destination.values[index];
+                            if (_destination == _Destination.book) {
+                              _bookOpened = true;
+                            }
+                          }),
+                          destinations: [
+                            for (var index = 0; index < labels.length; index++)
+                              NavigationDestination(
+                                icon: Icon(icons[index]),
+                                selectedIcon: Icon(selectedIcons[index]),
+                                label: labels[index],
+                              ),
+                          ],
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
       ),
     );
   }
 }
 
-class _GuidePage extends StatelessWidget {
-  const _GuidePage({required this.title, required this.children});
-
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 18, 20, 28),
-    children: [
-      Row(
-        children: [
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ),
-        ],
-      ),
-      const SizedBox(height: 14),
-      ...children,
-    ],
-  );
-}
-
 class _GuideSection extends StatelessWidget {
-  const _GuideSection({this.icon, this.title, required this.body});
+  const _GuideSection({this.icon, required this.body});
 
   final IconData? icon;
-  final String? title;
   final String body;
 
   @override
@@ -539,10 +674,6 @@ class _GuideSection extends StatelessWidget {
             if (icon case final symbol?) ...[
               Icon(symbol, color: theme.colorScheme.primary),
               const SizedBox(height: 10),
-            ],
-            if (title case final heading?) ...[
-              Text(heading, style: theme.textTheme.titleMedium),
-              const SizedBox(height: 6),
             ],
             Text(body, style: theme.textTheme.bodyLarge),
           ],

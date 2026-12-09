@@ -3,15 +3,22 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import 'contact_card.dart';
+import 'contact_draft.dart';
 import 'contact_qr_scanner.dart';
 import 'contact_share_screen.dart';
 
 export 'contact_card.dart'
     show SavedContact, SavedContactsStore, parseContactVCard;
 
-void openSavedContacts(BuildContext context, SavedContactsStore store) {
+void openSavedContacts(
+  BuildContext context,
+  SavedContactsStore store, {
+  ContactDraftRepository? drafts,
+}) {
   Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => SavedContactsScreen(store: store)),
+    MaterialPageRoute<void>(
+      builder: (_) => SavedContactsScreen(store: store, drafts: drafts),
+    ),
   );
 }
 
@@ -21,9 +28,11 @@ class SavedContactsScreen extends StatefulWidget {
     required this.store,
     this.scan,
     this.openLink,
+    this.drafts,
   });
 
   final SavedContactsStore store;
+  final ContactDraftRepository? drafts;
   final Future<String?> Function(BuildContext)? scan;
   final Future<bool> Function(Uri)? openLink;
 
@@ -37,6 +46,17 @@ class _SavedContactsScreenState extends State<SavedContactsScreen> {
   bool _loading = true;
   bool _loadFailed = false;
   bool _busy = false;
+  bool _openingMyQr = false;
+
+  Future<void> _showMyQr() async {
+    if (_openingMyQr) return;
+    _openingMyQr = true;
+    try {
+      await openMyContactQr(context, drafts: widget.drafts);
+    } finally {
+      _openingMyQr = false;
+    }
+  }
 
   @override
   void initState() {
@@ -102,18 +122,15 @@ class _SavedContactsScreenState extends State<SavedContactsScreen> {
         _notice(s.contactInvalidQr);
         return;
       }
-      final duplicate = _contacts.indexWhere(
-        (other) =>
-            other.name == contact.name &&
-            other.fields.length == contact.fields.length &&
-            contact.fields.entries.every((e) => other.fields[e.key] == e.value),
-      );
+      final duplicate = _contacts.indexWhere(contact.sameOriginalContact);
       if (duplicate >= 0) {
         final existing = _contacts[duplicate];
         if (existing.allowResharing == contact.allowResharing) {
           await _show(existing, scanSuccessful: true);
         } else {
-          final updated = contact.withNote(existing.note);
+          final updated = existing.copyWith(
+            allowResharing: contact.allowResharing,
+          );
           final next = [..._contacts]..[duplicate] = updated;
           if (await _write(next) && mounted) {
             await _show(updated, scanSuccessful: true);
@@ -136,8 +153,7 @@ class _SavedContactsScreenState extends State<SavedContactsScreen> {
     bool scanSuccessful = false,
   }) async {
     var current = contact;
-    Future<bool> saveNote(String note) async {
-      final updated = current.withNote(note);
+    Future<bool> saveContact(SavedContact updated) async {
       final saved = await _write([
         for (final entry in _contacts)
           identical(entry, current) ? updated : entry,
@@ -151,7 +167,7 @@ class _SavedContactsScreenState extends State<SavedContactsScreen> {
         builder: (_) => _ContactDetails(
           contact: contact,
           openLink: widget.openLink,
-          saveNote: saveNote,
+          saveContact: saveContact,
           scanSuccessful: scanSuccessful,
         ),
       ),
@@ -184,11 +200,21 @@ class _SavedContactsScreenState extends State<SavedContactsScreen> {
       appBar: AppBar(
         title: Text(s.savedContacts),
         actions: [
-          IconButton(
-            tooltip: s.shareMyContact,
-            onPressed: () => openContactSharing(context),
-            icon: const Icon(Icons.qr_code_2),
-          ),
+          if (MediaQuery.sizeOf(context).width >= 360 &&
+              MediaQuery.textScalerOf(context).scale(14) <= 17)
+            TextButton.icon(
+              key: const Key('contacts-show-my-qr'),
+              onPressed: _showMyQr,
+              icon: const Icon(Icons.qr_code_2),
+              label: Text(s.contactShowMyQr),
+            )
+          else
+            IconButton(
+              key: const Key('contacts-show-my-qr'),
+              tooltip: s.contactShowMyQr,
+              onPressed: _showMyQr,
+              icon: const Icon(Icons.qr_code_2),
+            ),
         ],
       ),
       body: SafeArea(
@@ -267,24 +293,154 @@ class _SavedContactsScreenState extends State<SavedContactsScreen> {
   }
 }
 
-class _ContactDetails extends StatelessWidget {
+class _ContactDetails extends StatefulWidget {
   const _ContactDetails({
     required this.contact,
     required this.openLink,
-    required this.saveNote,
+    required this.saveContact,
     required this.scanSuccessful,
   });
 
   final SavedContact contact;
   final Future<bool> Function(Uri)? openLink;
-  final Future<bool> Function(String) saveNote;
+  final Future<bool> Function(SavedContact) saveContact;
   final bool scanSuccessful;
+
+  @override
+  State<_ContactDetails> createState() => _ContactDetailsState();
+}
+
+class _ContactDetailsState extends State<_ContactDetails> {
+  late SavedContact _contact = widget.contact;
+  bool _saving = false;
+
+  Future<bool> _save(SavedContact updated) async {
+    if (_saving) return false;
+    setState(() => _saving = true);
+    final saved = await widget.saveContact(updated);
+    if (!mounted) return saved;
+    setState(() {
+      if (saved) _contact = updated;
+      _saving = false;
+    });
+    return saved;
+  }
+
+  Future<String?> _editValue({
+    required String label,
+    required String initialValue,
+    required String id,
+    ContactField? field,
+  }) async {
+    final s = AppLocalizations.of(context)!;
+    final m = MaterialLocalizations.of(context);
+    var draft = initialValue;
+    return showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) {
+          void submit() {
+            if (field != null || draft.trim().isNotEmpty) {
+              Navigator.of(context).pop(draft.trim());
+            }
+          }
+
+          return AlertDialog(
+            scrollable: true,
+            title: Text(label),
+            content: TextFormField(
+              key: ValueKey(id),
+              autofocus: true,
+              initialValue: initialValue,
+              maxLength: field == null ? 80 : 300,
+              keyboardType: switch (field) {
+                ContactField.email => TextInputType.emailAddress,
+                ContactField.phone => TextInputType.phone,
+                ContactField.website ||
+                ContactField.linkedin => TextInputType.url,
+                _ => TextInputType.text,
+              },
+              onChanged: (value) => update(() => draft = value),
+              onFieldSubmitted: (_) => submit(),
+              decoration: InputDecoration(
+                labelText: field == null ? s.contactDisplayName : label,
+                helperText: s.contactLocalEditNotice,
+                helperMaxLines: 5,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(m.cancelButtonLabel),
+              ),
+              FilledButton(
+                onPressed: field != null || draft.trim().isNotEmpty
+                    ? submit
+                    : null,
+                child: Text(m.saveButtonLabel),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _editName() async {
+    final result = await _editValue(
+      label: AppLocalizations.of(context)!.contactEditName,
+      initialValue: _contact.name,
+      id: 'edit-saved-contact-name',
+    );
+    if (!mounted || result == null || result == _contact.name) return;
+    await _save(_contact.copyWith(name: result));
+  }
+
+  Future<void> _editField(ContactField field) async {
+    final initialValue = _contact.fields[field] ?? '';
+    final result = await _editValue(
+      label: contactFieldLabel(field, AppLocalizations.of(context)!),
+      initialValue: initialValue,
+      id: 'edit-saved-field-${field.name}',
+      field: field,
+    );
+    if (!mounted || result == null || result == initialValue) return;
+    final fields = {..._contact.fields};
+    if (result.isEmpty) {
+      fields.remove(field);
+    } else {
+      fields[field] = result;
+    }
+    await _save(_contact.copyWith(fields: fields));
+  }
+
+  Future<void> _addField() async {
+    final s = AppLocalizations.of(context)!;
+    final fields = ContactField.values.where(
+      (f) => !_contact.fields.containsKey(f),
+    );
+    final field = await showDialog<ContactField>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(s.contactAddDetail),
+        children: [
+          for (final field in fields)
+            SimpleDialogOption(
+              onPressed: () => Navigator.of(context).pop(field),
+              child: Text(contactFieldLabel(field, s)),
+            ),
+        ],
+      ),
+    );
+    if (mounted && field != null) await _editField(field);
+  }
 
   Future<void> _open(BuildContext context, Uri uri) async {
     var opened = false;
     try {
       opened =
-          await (openLink?.call(uri) ??
+          await (widget.openLink?.call(uri) ??
               launchUrl(uri, mode: LaunchMode.externalApplication));
     } catch (_) {
       // The visible copy action remains available if there is no handler.
@@ -304,7 +460,7 @@ class _ContactDetails extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(s.removeSavedContact),
-        content: Text(contact.name),
+        content: Text(_contact.name),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -330,7 +486,7 @@ class _ContactDetails extends StatelessWidget {
         actions: [
           IconButton(
             tooltip: s.removeSavedContact,
-            onPressed: () => _remove(context),
+            onPressed: _saving ? null : () => _remove(context),
             icon: const Icon(Icons.delete_outline),
           ),
         ],
@@ -342,7 +498,7 @@ class _ContactDetails extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                if (scanSuccessful) ...[
+                if (widget.scanSuccessful) ...[
                   Semantics(
                     liveRegion: true,
                     child: Card.outlined(
@@ -351,21 +507,40 @@ class _ContactDetails extends StatelessWidget {
                       child: ListTile(
                         leading: const Icon(Icons.check_circle_outline),
                         title: Text(s.contactScanSuccess),
-                        subtitle: Text(s.contactScanSavedName(contact.name)),
+                        subtitle: Text(
+                          s.contactScanSavedName(widget.contact.name),
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 16),
                 ],
-                Semantics(
-                  header: true,
-                  child: Text(
-                    contact.name,
-                    style: theme.textTheme.headlineSmall,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          _contact.name,
+                          style: theme.textTheme.headlineSmall,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('edit-contact-name'),
+                      tooltip: s.contactEditName,
+                      onPressed: _saving ? null : _editName,
+                      icon: const Icon(Icons.edit_outlined),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _PrivateNoteCard(
+                  initialNote: _contact.note,
+                  onSave: (note) => _save(_contact.withNote(note)),
                 ),
                 const SizedBox(height: 16),
-                if (contact.allowResharing) ...[
+                if (_contact.allowResharing) ...[
                   Card.outlined(
                     margin: EdgeInsets.zero,
                     child: Padding(
@@ -380,7 +555,7 @@ class _ContactDetails extends StatelessWidget {
                           const SizedBox(height: 6),
                           OutlinedButton.icon(
                             onPressed: () =>
-                                openForwardedContact(context, contact),
+                                openForwardedContact(context, _contact),
                             icon: const Icon(Icons.qr_code_2),
                             label: Text(s.contactShareSaved),
                           ),
@@ -390,20 +565,28 @@ class _ContactDetails extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                 ],
-                _PrivateNoteCard(initialNote: contact.note, onSave: saveNote),
-                const SizedBox(height: 16),
-                if (contact.fields.isEmpty) Text(s.contactNoSharedFields),
-                if (contact.fields.isNotEmpty)
+                if (_contact.fields.isEmpty && _contact.originalFields.isEmpty)
+                  Text(s.contactNoSharedFields),
+                if (_contact.fields.isNotEmpty)
                   Card.outlined(
                     clipBehavior: Clip.antiAlias,
                     child: Column(
                       children: [
                         for (final field in ContactField.values)
-                          if (contact.fields[field] case final value?)
+                          if (_contact.fields[field] case final value?)
                             _field(context, field, value),
                       ],
                     ),
                   ),
+                if (_contact.fields.length < ContactField.values.length) ...[
+                  const SizedBox(height: 8),
+                  TextButton.icon(
+                    key: const Key('add-saved-contact-detail'),
+                    onPressed: _saving ? null : _addField,
+                    icon: const Icon(Icons.add),
+                    label: Text(s.contactAddDetail),
+                  ),
+                ],
               ],
             ),
           ),
@@ -440,10 +623,29 @@ class _ContactDetails extends StatelessWidget {
         ],
       ),
       onTap: uri == null ? null : () => _open(context, uri),
-      trailing: IconButton(
-        tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-        onPressed: () => copyContactValue(context, value),
-        icon: const Icon(Icons.copy_outlined),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: MaterialLocalizations.of(context).copyButtonLabel,
+            onPressed: () => copyContactValue(
+              context,
+              field == ContactField.discord && uri == null
+                  ? value.replaceFirst(
+                      RegExp(r'^@(?=[A-Za-z0-9._]{2,32}$)'),
+                      '',
+                    )
+                  : value,
+            ),
+            icon: const Icon(Icons.copy_outlined),
+          ),
+          IconButton(
+            key: ValueKey('edit-saved-contact-${field.name}'),
+            tooltip: s.contactEditDetail,
+            onPressed: _saving ? null : () => _editField(field),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+        ],
       ),
     );
   }

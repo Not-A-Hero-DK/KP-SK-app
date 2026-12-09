@@ -13,7 +13,7 @@ void main() {
     await tester.pumpWidget(ConferenceApp(store: _Store()));
     expect(find.byType(StartupSplash), findsNothing);
     await tester.pumpAndSettle();
-    expect(find.text('Browse programme'), findsOneWidget);
+    expect(find.text('Thanks for using the app!'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byType(StartupSplash), findsNothing);
   });
@@ -36,7 +36,7 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(find.byType(StartupSplash), findsNothing);
-      expect(find.text('Browse programme'), findsOneWidget);
+      expect(find.text('Thanks for using the app!'), findsOneWidget);
     },
   );
 
@@ -49,7 +49,7 @@ void main() {
     expect(backend.requested, isTrue);
     expect(backend.result.isCompleted, isFalse);
     expect(find.byType(StartupSplash), findsNothing);
-    expect(find.text('Browse programme'), findsOneWidget);
+    expect(find.text('Thanks for using the app!'), findsOneWidget);
     backend.result.complete([]);
     await tester.pumpAndSettle();
   });
@@ -74,7 +74,7 @@ void main() {
     expect(find.byType(StartupSplash), findsOneWidget);
     retry.complete(<String>{});
     await tester.pumpAndSettle();
-    expect(find.text('Browse programme'), findsOneWidget);
+    expect(find.text('Thanks for using the app!'), findsOneWidget);
   });
 }
 

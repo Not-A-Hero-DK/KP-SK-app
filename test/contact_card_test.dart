@@ -207,10 +207,65 @@ END:VCARD
     );
   });
 
+  test('LinkedIn handles and explicit Discord IDs open canonical profiles', () {
+    for (final linkedIn in [
+      '@ada-kp',
+      'ada-kp',
+      'www.linkedin.com/in/ada-kp',
+      'https://dk.linkedin.com/in/ada-kp/?trk=share',
+    ]) {
+      expect(
+        contactActionUri(ContactField.linkedin, linkedIn).toString(),
+        'https://www.linkedin.com/in/ada-kp',
+        reason: linkedIn,
+      );
+    }
+    for (final discord in [
+      '123456789012345678',
+      'discord.com/users/123456789012345678',
+      'https://discord.com/users/123456789012345678?source=example',
+    ]) {
+      expect(
+        contactActionUri(ContactField.discord, discord).toString(),
+        'https://discord.com/users/123456789012345678',
+        reason: discord,
+      );
+    }
+  });
+
+  test(
+    'local edits survive JSON while the scanned identity stays distinct',
+    () {
+      final original = SavedContact('Ada', {
+        ContactField.email: 'original@example.test',
+      }, allowResharing: true);
+      final edited = original
+          .copyWith(name: 'Local alias', fields: {})
+          .withNote('Private');
+      final restored = SavedContact.fromJson(
+        jsonDecode(jsonEncode(edited.toJson())) as Map<String, dynamic>,
+      );
+      expect(restored.name, 'Local alias');
+      expect(restored.fields, isEmpty);
+      expect(restored.note, 'Private');
+      expect(restored.originalFields, original.fields);
+      expect(restored.sameOriginalContact(original), isTrue);
+      expect(restored.allowResharing, isTrue);
+    },
+  );
+
   test('uncertain handles and unsafe addresses remain copy-only', () {
     final cases = [
       (ContactField.discord, 'astrid.kp'),
-      (ContactField.discord, '123456789012345678'),
+      (ContactField.discord, '12345'),
+      (
+        ContactField.discord,
+        'discord.com.evil.example/users/123456789012345678',
+      ),
+      (ContactField.linkedin, 'https://linkedin.com/in/%252fother'),
+      (ContactField.linkedin, 'https://linkedin.com.evil.example/in/example'),
+      (ContactField.linkedin, 'https://www.linkedin.com/company/example'),
+      (ContactField.linkedin, '@..'),
       (ContactField.discord, 'https://discord.gg/example'),
       (ContactField.discord, 'https://discord.com/users/astrid.kp'),
       (ContactField.signal, 'astrid.42'),

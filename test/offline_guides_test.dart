@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
+import 'package:kp_sk_app/app/guide_header_style.dart';
 import 'package:kp_sk_app/features/info/information_screen.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,12 +18,50 @@ void main() {
     await _open(tester, 'Meals & practical essentials');
 
     expect(opened, isEmpty);
+    final header = find.byType(GuidePageHeader);
+    final title = find.descendant(
+      of: header,
+      matching: find.text('Meals & practical essentials'),
+    );
+    expect(tester.widget<Text>(title).style?.color, ConferenceBrand.kp27.white);
+    expect(
+      tester
+          .widget<Material>(
+            find.descendant(of: header, matching: find.byType(Material)).first,
+          )
+          .color,
+      ConferenceBrand.kp27.blue,
+    );
     expect(find.text('Meal schedule'), findsOneWidget);
-    expect(find.text('Sunday breakfast'), findsOneWidget);
-    expect(find.text('08:00–10:00'), findsOneWidget);
-    expect(find.text('09:00–11:00'), findsOneWidget);
-    expect(find.text('12:00–14:00'), findsOneWidget);
-    expect(find.text('18:00–20:00'), findsOneWidget);
+    expect(find.textContaining('Check the official website'), findsNothing);
+    expect(find.textContaining('local time (CET)'), findsNothing);
+    expect(find.textContaining('Main venue'), findsNothing);
+    expect(find.text('Sunday breakfast'), findsNothing);
+    final breakfast = find.text('Breakfast');
+    final sunday = find.text('Sunday');
+    expect(breakfast, findsOneWidget);
+    expect(sunday, findsOneWidget);
+    expect(
+      tester.getTopLeft(sunday).dx,
+      greaterThan(tester.getTopLeft(breakfast).dx),
+    );
+    expect(
+      tester.getTopLeft(sunday).dy,
+      lessThan(tester.getTopLeft(find.text('Lunch')).dy),
+    );
+    final mealTimes = [
+      find.text('08:00–10:00'),
+      find.text('09:00–11:00'),
+      find.text('12:00–14:00'),
+      find.text('18:00–20:00'),
+    ];
+    for (final mealTime in mealTimes) {
+      expect(mealTime, findsOneWidget);
+      expect(
+        tester.getTopRight(mealTime).dx,
+        closeTo(tester.getTopRight(mealTimes.first).dx, 1),
+      );
+    }
     expect(find.text('11:30–13:30'), findsNothing);
     expect(find.text('17:00–19:00'), findsNothing);
 
@@ -37,6 +76,40 @@ void main() {
     expect(opened, [_source]);
   });
 
+  testWidgets('safety contact and quiet spaces fit 320px and 200% text', (
+    tester,
+  ) async {
+    final opened = _captureLinks(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _mount(tester, size: const Size(320, 720), dark: true);
+    await _open(tester, 'Quiet spaces');
+    final list = find.byType(Scrollable).first;
+    expect(find.text('Quiet Lounge'), findsOneWidget);
+    expect(find.textContaining('open 24/7'), findsNothing);
+    final contact = find.byKey(const Key('quiet-spaces-safety-hosts'));
+    await tester.scrollUntilVisible(
+      contact.hitTestable(),
+      120,
+      scrollable: list,
+    );
+    await tester.pumpAndSettle();
+    expect(contact.hitTestable(), findsOneWidget);
+    expect(tester.getSize(contact).height, greaterThanOrEqualTo(48));
+    await tester.tap(contact);
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    expect(find.text('safe@knudepunkt27.dk'), findsOneWidget);
+    final email = find.byKey(const Key('safety-contact-email'));
+    final copy = find.byKey(const Key('safety-contact-copy'));
+    expect(tester.getSize(email).height, greaterThanOrEqualTo(48));
+    expect(tester.getSize(copy).height, greaterThanOrEqualTo(48));
+    expect(tester.takeException(), isNull);
+    await tester.tap(email);
+    await tester.pumpAndSettle();
+    expect(opened, ['mailto:safe@knudepunkt27.dk']);
+  });
+
   testWidgets(
     'accessibility details and website action fit 320px and 200% text',
     (tester) async {
@@ -46,6 +119,16 @@ void main() {
       await _mount(tester, size: const Size(320, 720), dark: true);
       await _open(tester, 'Accessibility guide');
       expect(opened, isEmpty);
+      expect(find.textContaining('Check the official website'), findsNothing);
+      final website = find.byKey(_guideLink);
+      expect(
+        find.descendant(of: website, matching: find.text('Website')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: website, matching: find.byIcon(Icons.open_in_new)),
+        findsOneWidget,
+      );
       final list = find.byType(Scrollable).first;
       for (final needle in [
         'press box',
@@ -115,9 +198,7 @@ Future<void> _mount(
         dark ? Brightness.dark : Brightness.light,
         colourBlind: false,
       ),
-      home: Scaffold(
-        body: InformationScreen(onSettings: () {}, onOffline: () {}),
-      ),
+      home: Scaffold(body: InformationScreen(onSettings: () {})),
     ),
   );
   await tester.pumpAndSettle();

@@ -1,13 +1,266 @@
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/conference_app.dart';
+import 'package:kp_sk_app/app/conference_page_header.dart';
 import 'package:kp_sk_app/features/backend/api_models.dart';
 import 'package:kp_sk_app/features/backend/conference_api.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
+import 'package:kp_sk_app/features/programme/programme_screen.dart';
 import 'package:kp_sk_app/features/settings/settings_screen.dart';
 
 void main() {
+  test(
+    'programme view persists in JSON through unrelated preference changes',
+    () {
+      expect(AppPreferences.fromJson({}).programmeLayout, ProgrammeLayout.list);
+      expect(
+        AppPreferences.fromJson({'programmeLayout': 'renamed'}).programmeLayout,
+        ProgrammeLayout.list,
+      );
+      final selected = const AppPreferences()
+          .copyWith(programmeLayout: ProgrammeLayout.rooms)
+          .withLanguage('da')
+          .withReminderLead(45)
+          .withAppTextPercent(130)
+          .copyWith(allowMobileDownloads: true);
+      expect(
+        AppPreferences.fromJson(selected.toJson()).programmeLayout,
+        ProgrammeLayout.rooms,
+      );
+    },
+  );
+
+  testWidgets(
+    'unpublished program retains the remembered timetable until times return',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final prefs = _ProgrammeLayoutPreferences();
+      final backend = _LayoutProgrammeBackend();
+      final menu = find.byKey(const Key('programme-view-menu'));
+      final grid = find.byKey(const Key('programme-timetable-grid'));
+
+      Future<void> start() async {
+        await tester.pumpWidget(
+          ConferenceApp(
+            store: _MemoryStore(),
+            preferencesStore: prefs,
+            backend: backend,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> select(ProgrammeLayout layout) async {
+        await tap(menu);
+        await tap(find.byKey(ValueKey('programme-view-${layout.name}')));
+      }
+
+      Finder menuIcon(IconData icon) =>
+          find.descendant(of: menu, matching: find.byIcon(icon));
+      await start();
+      await tap(find.widgetWithText(NavigationDestination, 'Program'));
+      expect(menuIcon(Icons.view_agenda_outlined), findsOneWidget);
+      expect(prefs.writes, 0);
+      await select(ProgrammeLayout.timetable);
+      expect(grid, findsWidgets);
+      final writes = prefs.writes;
+      await tap(find.byKey(const Key('programme-tab-saved')));
+      expect(grid, findsNothing);
+      expect(menu, findsNothing);
+      await tap(find.byKey(const Key('programme-tab-full')));
+      expect(grid, findsWidgets);
+      expect(prefs.writes, writes);
+
+      backend.schedulePublished = false;
+      await tap(find.byTooltip('Refresh program'));
+      expect(menu, findsNothing);
+      expect(grid, findsNothing);
+      expect(prefs.writes, writes);
+      await tester.pumpWidget(const SizedBox());
+      await start();
+      await tap(find.widgetWithText(NavigationDestination, 'Program'));
+      expect(grid, findsNothing);
+      backend.schedulePublished = true;
+      await tap(find.byTooltip('Refresh program'));
+      expect(grid, findsWidgets);
+      expect(prefs.writes, writes);
+
+      await select(ProgrammeLayout.list);
+      expect(menuIcon(Icons.view_agenda_outlined), findsOneWidget);
+      expect((await prefs.read()).programmeLayout, ProgrammeLayout.list);
+      expect(prefs.writes, writes + 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('main tab titles share a compact top-aligned header', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _start(tester, _MemoryStore());
+
+    Finder inHeader(String label) => find.descendant(
+      of: find.byType(ConferencePageHeader),
+      matching: find.text(label),
+    );
+    final todayTitle = tester.getTopLeft(inHeader('Knudepunkt 27'));
+    final todayHeader = tester.getRect(find.byType(ConferencePageHeader));
+    expect(todayHeader.height, 64);
+    expect(todayTitle.dy - todayHeader.top, 8);
+    expect(inHeader('Vejen · 4–7 March'), findsNothing);
+
+    Future<void> checkTab(String tab, String title) async {
+      await tester.tap(find.widgetWithText(NavigationDestination, tab));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(inHeader(title)), todayTitle);
+      expect(
+        tester.getSize(find.byType(ConferencePageHeader)).height,
+        todayHeader.height,
+      );
+    }
+
+    await checkTab('Program', 'Program');
+    expect(tester.getTopLeft(inHeader('Last updated')).dy, todayTitle.dy);
+    await checkTab('My KP', 'Sign in');
+    await checkTab('Book', 'Conference Book');
+    expect(inHeader('Digital edition'), findsNothing);
+    expect(inHeader('EPUB preview'), findsNothing);
+    await checkTab('More', 'More');
+    expect(tester.takeException(), isNull);
+  });
+
+  test('app text size keeps system scaling and survives other preferences', () {
+    final prefs = const AppPreferences()
+        .withAppTextPercent(130)
+        .withLanguage('da')
+        .withReminderLead(45)
+        .copyWith(themeMode: ThemeMode.dark);
+    expect(AppPreferences.fromJson(prefs.toJson()).appTextPercent, 130);
+    expect(
+      AppPreferences.fromJson({'appTextPercent': '130'}).appTextPercent,
+      isNull,
+    );
+    expect(
+      prefs.withAppTextPercent(null).toJson().containsKey('appTextPercent'),
+      isFalse,
+    );
+    expect(const AppTextScaler(TextScaler.noScaling, 130).scale(20), 26);
+    expect(const AppTextScaler(TextScaler.linear(2), 130).scale(20), 40);
+  });
+
+  testWidgets('Settings text size changes app navigation and persists', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = _MemoryPreferences();
+    Future<void> start() async {
+      await tester.pumpWidget(
+        ConferenceApp(
+          store: _MemoryStore(),
+          preferencesStore: prefs,
+          backend: _ProgrammeBackend(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openSettings() async {
+      await tester.tap(find.byType(NavigationDestination).last);
+      await tester.pumpAndSettle();
+      final settings = find.byKey(const Key('info-settings'));
+      await tester.ensureVisible(settings);
+      await tester.pumpAndSettle();
+      await tester.tap(settings);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> scrollTo(Finder finder) async {
+      final list = find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(finder, 230, scrollable: list);
+      await tester.pumpAndSettle();
+    }
+
+    await start();
+    await openSettings();
+    final increase = find.byKey(const Key('app-text-size-increase'));
+    await scrollTo(increase);
+    await tester.tap(increase);
+    await tester.pumpAndSettle();
+    expect(prefs.value.appTextPercent, 115);
+    await scrollTo(increase);
+    await tester.tap(increase);
+    await tester.pumpAndSettle();
+    expect(prefs.value.appTextPercent, 130);
+    expect(MediaQuery.textScalerOf(tester.element(increase)).scale(20), 26);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      MediaQuery.textScalerOf(tester.element(find.byType(NavigationBar)))
+          .scale(20),
+      26,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await start();
+    expect(
+      MediaQuery.textScalerOf(tester.element(find.byType(NavigationBar)))
+          .scale(20),
+      26,
+    );
+    await openSettings();
+    final reset = find.byKey(const Key('app-text-size-reset'));
+    await scrollTo(reset);
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(prefs.value.appTextPercent, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('calendar export includes only the locally saved schedule', (
+    tester,
+  ) async {
+    final store = _MemoryStore();
+    await store.write({'https://example.test#1'});
+    await _start(tester, store);
+
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
+    await tester.pumpAndSettle();
+    final export = find.byKey(const Key('export-my-schedule'));
+    expect(export, findsNothing);
+    await tester.tap(find.text('My Schedule (1)'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(export);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Export My Schedule'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 1 selected'), findsOneWidget);
+    expect(find.text('Designing hopeful worlds'), findsOneWidget);
+    expect(find.text('Making space for newcomers'), findsNothing);
+    await tester.tap(find.byKey(const Key('calendar-review-clear-all')));
+    await tester.pumpAndSettle();
+    expect(find.text('0 of 1 selected'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('calendar-review-cancel')));
+    await tester.pumpAndSettle();
+    expect(await store.read(), {'https://example.test#1'});
+    expect(find.text('My Schedule (1)'), findsOneWidget);
+  });
   testWidgets('the app follows the device locale without a manual choice', (
     tester,
   ) async {
@@ -16,7 +269,7 @@ void main() {
 
     await _start(tester, _MemoryStore());
 
-    expect(find.text('Se programmet'), findsOneWidget);
+    expect(find.text('Tak, fordi du bruger appen!'), findsOneWidget);
     final nav = find.byType(NavigationBar);
     expect(Localizations.localeOf(tester.element(nav)), const Locale('da'));
 
@@ -25,7 +278,7 @@ void main() {
       const Locale('da', 'DK'),
     ];
     await tester.pumpAndSettle();
-    expect(find.text('Browse programme'), findsOneWidget);
+    expect(find.text('Thanks for using the app!'), findsOneWidget);
     expect(Localizations.localeOf(tester.element(nav)), const Locale('en'));
   });
 
@@ -155,17 +408,23 @@ void main() {
       ConferenceApp(store: _MemoryStore(), backend: backend),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
     final stamp = find.byKey(const Key('programme-last-fetch'));
-    expect(tester.widget<Text>(stamp).data, 'Never fetched');
-    final refresh = find.byTooltip('Refresh programme');
+    final updated = find.text('Last updated');
+    expect(updated, findsOneWidget);
+    expect(
+      tester.getTopLeft(stamp).dy,
+      greaterThan(tester.getTopLeft(updated).dy),
+    );
+    expect(tester.widget<Text>(stamp).data, 'Not updated yet');
+    final refresh = find.byTooltip('Refresh program');
     backend.fail = false;
     await tester.tap(refresh);
     await tester.pumpAndSettle();
     final saved = tester.widget<Text>(stamp).data;
-    expect(saved, startsWith('Last fetched:'));
-    expect(saved, contains('at '));
+    expect(saved, matches(RegExp(r'\d+:\d{2}')));
+    expect(saved, isNot(contains('Last updated')));
     backend.fail = true;
     await tester.tap(refresh);
     await tester.pumpAndSettle();
@@ -176,8 +435,8 @@ void main() {
     tester,
   ) async {
     await _start(tester, _MemoryStore());
-    expect(find.text('Browse programme'), findsOneWidget);
-    await tester.tap(find.text('Browse programme'));
+    expect(find.text('Thanks for using the app!'), findsOneWidget);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
     expect(find.text('Designing hopeful worlds'), findsOneWidget);
     expect(find.byKey(const Key('programme-view-menu')), findsOneWidget);
@@ -209,9 +468,9 @@ void main() {
     (tester) async {
       await tester.pumpWidget(ConferenceApp(store: _MemoryStore()));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse programme'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('connected to the programme'), findsOneWidget);
+      expect(find.textContaining('connected to the program'), findsOneWidget);
       expect(find.text('Designing hopeful worlds'), findsNothing);
 
       await tester.tap(find.widgetWithText(NavigationDestination, 'My KP'));
@@ -229,7 +488,7 @@ void main() {
   ) async {
     final store = _MemoryStore();
     await _start(tester, store);
-    await tester.tap(find.text('Browse programme'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('save-https://example.test#1')));
@@ -239,9 +498,9 @@ void main() {
 
     await tester.pumpWidget(const SizedBox());
     await _start(tester, store);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('My schedule (2)'));
+    await tester.tap(find.text('My Schedule (2)'));
     await tester.pumpAndSettle();
 
     expect(find.text('Designing hopeful worlds'), findsOneWidget);
@@ -254,11 +513,76 @@ void main() {
     expect(find.text('Overlaps another saved activity'), findsNothing);
   });
 
+  testWidgets(
+    'a chosen program layout survives restart and switching program tabs',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(430, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final prefs = _MemoryPreferences();
+      Future<void> start() async {
+        await tester.pumpWidget(
+          ConferenceApp(
+            store: _MemoryStore(),
+            backend: _ProgrammeBackend(),
+            preferencesStore: prefs,
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final view = find.byKey(const Key('programme-view-menu'));
+      Future<void> browse() async {
+        await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> select(String label) async {
+        await tester.tap(view);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.ancestor(
+            of: find.text(label),
+            matching: find.byWidgetPredicate((w) => w is PopupMenuItem),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await start();
+      await browse();
+      expect(prefs.value.programmeLayout, ProgrammeLayout.list);
+      await select('By room');
+      expect(prefs.value.programmeLayout, ProgrammeLayout.rooms);
+      await tester.pumpWidget(const SizedBox());
+      // Simulate the persisted representation rather than retaining a live object.
+      prefs.value = AppPreferences.fromJson(prefs.value.toJson());
+      await start();
+      await browse();
+      await tester.tap(find.text('My Schedule (0)'));
+      await tester.pumpAndSettle();
+      expect(view, findsNothing);
+      expect(prefs.value.programmeLayout, ProgrammeLayout.rooms);
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Today'));
+      await tester.pumpAndSettle();
+      await browse();
+      await tester.tap(find.text('Full program'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: view,
+          matching: find.byIcon(Icons.meeting_room_outlined),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('programme can switch to rooms and recover from no results', (
     tester,
   ) async {
     await _start(tester, _MemoryStore());
-    await tester.tap(find.text('Browse programme'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('programme-view-menu')));
     await tester.pumpAndSettle();
@@ -305,7 +629,7 @@ void main() {
     'room timetable shows a date and room values without layout errors',
     (tester) async {
       await _start(tester, _MemoryStore());
-      await tester.tap(find.text('Browse programme'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('programme-view-menu')));
       await tester.pumpAndSettle();
@@ -318,7 +642,7 @@ void main() {
       await tester.pumpAndSettle();
       final listScroll = find
           .descendant(
-            of: find.byType(ListView),
+            of: find.byKey(const PageStorageKey('programme-timetable')),
             matching: find.byType(Scrollable),
           )
           .first;
@@ -333,11 +657,69 @@ void main() {
     },
   );
 
+  testWidgets('landscape timetable alone hides the phone navigation bar', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    tester.view.display.size = const Size(390, 844);
+    tester.view.display.devicePixelRatio = 1;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(844, 390);
+    addTearDown(tester.view.display.resetSize);
+    addTearDown(tester.view.display.resetDevicePixelRatio);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.binding.setSurfaceSize(const Size(844, 390));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _launch(tester, _MemoryStore());
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    final menu = find.byKey(const Key('programme-view-menu'));
+    await tester.ensureVisible(menu);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('programme-view-timetable')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byKey(const Key('programme-timetable-grid')), findsWidgets);
+
+    tester.view.physicalSize = const Size(844, 390);
+    await tester.binding.setSurfaceSize(const Size(844, 390));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    final timetable = find.byKey(const PageStorageKey('programme-timetable'));
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: timetable, matching: find.byType(Scrollable)).first,
+    );
+    scroll.position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(
+      menu.hitTestable(),
+      findsOneWidget,
+      reason:
+          'offset=${scroll.position.pixels} menu=${tester.getRect(menu)} '
+          'headings=${tester.widgetList(find.byKey(const Key('programme-timetable-room-headings'))).length} '
+          'date=${tester.getRect(find.textContaining('Room timetable').first)}',
+    );
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('programme-view-list')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
   testWidgets('filter sheet applies selected categories on confirmation', (
     tester,
   ) async {
     await _start(tester, _MemoryStore());
-    await tester.tap(find.text('Browse programme'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('programme-filter-button')));
     await tester.pumpAndSettle();
@@ -359,19 +741,18 @@ void main() {
     await tester.tap(find.byTooltip('Event updates'));
     await tester.pumpAndSettle();
     expect(
-      find.text('This app can’t receive organiser updates yet.'),
+      find.text('This app can’t receive organizer updates yet.'),
       findsOneWidget,
     );
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(NavigationDestination, 'More'));
     await tester.pumpAndSettle();
-    final updates = find.text('Event updates');
-    await tester.ensureVisible(updates);
-    await tester.tap(updates.hitTestable());
+    expect(find.text('Event updates'), findsNothing);
+    await tester.tap(find.byKey(const Key('more-event-updates')));
     await tester.pumpAndSettle();
     expect(
-      find.text('This app can’t receive organiser updates yet.'),
+      find.text('This app can’t receive organizer updates yet.'),
       findsOneWidget,
     );
   });
@@ -410,17 +791,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ChoiceChip, 'Dark'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(SwitchListTile, 'Colour-blind mode'));
+    final colorBlind = find.text('Color-blind mode');
+    await tester.dragUntilVisible(
+      colorBlind.hitTestable(),
+      find
+          .descendant(
+            of: find.byType(SettingsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+      const Offset(0, -180),
+    );
+    await tester.tap(colorBlind.hitTestable());
     await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(find.text('Theme'))).brightness,
+      Theme.of(tester.element(find.byType(SettingsScreen))).brightness,
       Brightness.dark,
     );
     expect(prefs.value.colourBlind, isTrue);
     await tester.pumpWidget(const SizedBox());
     await start();
     expect(
-      Theme.of(tester.element(find.text('Browse programme'))).brightness,
+      Theme.of(tester.element(find.text('Thanks for using the app!')))
+          .brightness,
       Brightness.dark,
     );
   });
@@ -467,25 +860,15 @@ void main() {
     await tester.tap(find.byIcon(Icons.more_horiz_rounded));
     await tester.pumpAndSettle();
     expect(find.text('More').hitTestable(), findsWidgets);
-    final credit = find.text('Developed by Mads Heimdal Thy · Not A Hero.');
+    final credit = find.text('Developed by Not A Hero');
     final guideScroll = find
         .descendant(
           of: find.byType(ListView),
           matching: find.byType(Scrollable),
         )
         .first;
-    expect(find.text('About Knudepunkt'), findsNothing);
-    final settings = find.byKey(const Key('info-settings'));
-    await tester.scrollUntilVisible(settings, 140, scrollable: guideScroll);
-    await tester.pumpAndSettle();
-    await tester.tap(settings);
-    await tester.pumpAndSettle();
-    final about = find.text('About Knudepunkt');
-    await tester.scrollUntilVisible(
-      about,
-      140,
-      scrollable: find.byType(Scrollable).first,
-    );
+    final about = find.byKey(const Key('info-about'));
+    await tester.scrollUntilVisible(about, 140, scrollable: guideScroll);
     await tester.pumpAndSettle();
     await tester.tap(about);
     await tester.pumpAndSettle();
@@ -542,6 +925,26 @@ class _ProgrammeBackend implements ConferenceApi {
   Future<void> signOut() async {}
   @override
   void close() {}
+}
+
+class _LayoutProgrammeBackend extends _ProgrammeBackend
+    implements ProgrammePublicationApi {
+  @override
+  bool schedulePublished = true;
+}
+
+class _ProgrammeLayoutPreferences implements AppPreferencesStore {
+  Map<String, dynamic> _saved = {};
+  int writes = 0;
+
+  @override
+  Future<AppPreferences> read() async => AppPreferences.fromJson(_saved);
+
+  @override
+  Future<void> write(AppPreferences preferences) async {
+    writes++;
+    _saved = preferences.toJson();
+  }
 }
 
 class _CountingProgrammeBackend extends _ProgrammeBackend {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "397326981632",
+    "project_id": "knudepunkt",
+    "storage_bucket": "knudepunkt.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:397326981632:android:412f83c0106e13ac0196e5",
+        "android_client_info": {
+          "package_name": "dk.notahero.kpsk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyABLNB_JmcYF0GbEGmuvwNlkX701dajYv4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

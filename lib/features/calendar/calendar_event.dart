@@ -7,14 +7,23 @@ import '../programme/programme.dart';
 
 /// Public programme content only. Never exports an account or attendee data.
 class CalendarEvent {
-  CalendarEvent.fromSession(Activity activity, ProgrammeSession session)
-    : uid =
-          '${sha256.convert(utf8.encode(jsonEncode([activity.id, session.start.toUtc().toIso8601String(), session.location])))}@programme.knud.app',
-      title = activity.title,
-      description = activity.description,
-      location = session.location,
-      start = session.start.toUtc(),
-      end = session.end.toUtc();
+  CalendarEvent.fromSession(
+    Activity activity,
+    ProgrammeSession session, {
+    DateTime Function(DateTime)? eventLocalTime,
+  }) : uid =
+           '${sha256.convert(utf8.encode(jsonEncode([activity.id, session.start.toUtc().toIso8601String(), session.location])))}@programme.knud.app',
+       title = activity.title,
+       description = activity.description,
+       location = session.location,
+       start = session.start.toUtc(),
+       end = session.end.toUtc(),
+       eventLocalStart =
+           session.localStart ??
+           eventLocalTime?.call(session.start) ??
+           session.start,
+       eventLocalEnd =
+           session.localEnd ?? eventLocalTime?.call(session.end) ?? session.end;
 
   final String uid;
   final String title;
@@ -22,6 +31,8 @@ class CalendarEvent {
   final String location;
   final DateTime start;
   final DateTime end;
+  final DateTime eventLocalStart;
+  final DateTime eventLocalEnd;
 
   Map<String, Object> toPlatform() => {
     'title': title,
@@ -35,11 +46,18 @@ class CalendarEvent {
 bool canExportSession(ProgrammeSession session) =>
     session.end.isAfter(session.start);
 
-List<CalendarEvent> calendarEvents(Iterable<Activity> activities) {
+List<CalendarEvent> calendarEvents(
+  Iterable<Activity> activities, {
+  DateTime Function(DateTime)? eventLocalTime,
+}) {
   final unique = <String, CalendarEvent>{};
   for (final activity in activities) {
     for (final session in activity.sessions.where(canExportSession)) {
-      final item = CalendarEvent.fromSession(activity, session);
+      final item = CalendarEvent.fromSession(
+        activity,
+        session,
+        eventLocalTime: eventLocalTime,
+      );
       unique.putIfAbsent(item.uid, () => item);
     }
   }

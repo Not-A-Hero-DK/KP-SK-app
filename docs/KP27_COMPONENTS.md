@@ -33,7 +33,28 @@ Bright `#FF0000` stays an accent; white on it measures ~4.00:1 and does not meet
 | Filters, chips, agenda, ratings, timetable | [Programme](../lib/features/programme/programme_screen.dart) | Filter count, selected chips, no matches, loading/offline/unpublished, saved and conflicted, layout menu open |
 | App navigation, hero, cards, lists | [App shell](../lib/app/conference_app.dart), [Today](../lib/features/today/today_screen.dart), [Info](../lib/features/info/information_screen.dart) | Selected tab, scroll, long labels, external destinations, safety and contact groups |
 | Appearance, language, and accessibility | [Settings](../lib/features/settings/settings_screen.dart) | Light, dark, system; switch on/off; phone or explicit language; dropdown open; large type |
-| Dialogs, exports, offline readiness | [Update dialog](../lib/app/conference_upgrade_alert.dart), [calendar](../lib/features/calendar/calendar_export.dart), [offline](../lib/features/info/offline_status_screen.dart) | Cancel/confirm, chooser, denial and file fallback, refresh/loading, retry, offline/ready |
+| Dialogs, exports, offline readiness | [Update dialog](../lib/app/conference_upgrade_alert.dart), [calendar](../lib/features/calendar/calendar_export.dart), [offline and storage](../lib/features/book/offline_downloads_screen.dart) | Cancel/confirm, chooser, denial and file fallback, refresh/loading, retry, offline/ready |
 | Maps, reader, contact sharing | [Venue maps](../lib/features/venue/venue_maps_screen.dart), [Book](../lib/features/book/book_screen.dart), [contact QR](../lib/features/contacts/contact_share_screen.dart) | Available/unavailable, zoom and rotate, reader appearance/progress, pick/share/scan |
 
 Review both themes, colour-blind mode and narrow layouts with larger text. Keep superseded mockups in **Outdated** instead of treating them as current references.
+
+## Travel & Nearby walking distances
+
+Google Maps walking routes were checked on 9 December 2026 from Petersmindevej 1, 6600 Vejen. The app shows the displayed distance of the first recommended walking route, not a straight-line estimate. The charger at the venue uses the separate EWII charging-station pin, not a duplicate address pin. The directions buttons still open general directions; the distance label measures from the conference venue, not the attendee’s location.
+
+- [Pizza Shot](https://www.google.com/maps/dir/?api=1&origin=Petersmindevej%201%2C%206600%20Vejen&destination=N%C3%B8rregade%2019%2C%206600%20Vejen&travelmode=walking): 1.6 km.
+- [Viking Pizza](https://www.google.com/maps/dir/?api=1&origin=Petersmindevej%201%2C%206600%20Vejen&destination=S%C3%B8ndergade%2012%2C%206600%20Vejen&travelmode=walking): 1.4 km.
+- [REMA 1000](https://www.google.com/maps/dir/?api=1&origin=Petersmindevej%201%2C%206600%20Vejen&destination=Askovvej%202A%2C%206600%20Vejen&travelmode=walking): 1.4 km.
+- [Netto Centerarkaden](https://www.google.com/maps/dir/?api=1&origin=Petersmindevej%201%2C%206600%20Vejen&destination=Netto%2C%20Fr.%20D.%207's%20Gade%2030%2C%206600%20Vejen&travelmode=walking): 2.4 km.
+- [EWII Vejen Idrætscenter](https://www.google.com/maps/dir/?api=1&origin=Petersmindevej%201%2C%206600%20Vejen&destination=EWII%20Ladestation%2C%20Petersmindevej%201%2C%206600%20Vejen&travelmode=walking): 280 m.
+- [Circle K Vejen](https://www.google.com/maps/dir/?api=1&origin=Petersmindevej%201%2C%206600%20Vejen&destination=Circle%20K%20Vejen%2C%20Fr.%20D.%207's%20Gade%2040%2C%206600%20Vejen&travelmode=walking): 2.5 km.
+
+## Danhostel Vejen Sport
+
+[Knudepunkt’s venue guide](https://knudepunkt27.dk/practical-info/) gives approximately 150 m from the main venue along paved routes. [SportsCenter Danmark’s directions](https://sportscenterdk.com/information/find-vej/) list Sportsby Vejen and the hostel at Petersmindevej 5A. The Hostel tab uses that separate destination for pedestrian directions and links the [hostel’s virtual tour](https://danhostelvejen.dk/virtueltour/). No public indoor hostel plan was found in the venue's [floor-plan catalogue](https://sportscenterdk.com/omraader/); the Sportshotel plans are for a different building. The tab remains readable offline, but its links are online and no Danhostel floor plan is bundled.
+
+## Sportshotel Vejen
+
+The separate Hotel tab uses the address [Jacob Gades Allé 1, 6600 Vejen](https://sportscenterdk.com/information/find-vej/). It shows the two floors directly in the shared offline viewer. The images came from the venue operator’s [published floor plans](https://sportscenterdk.com/wp-content/uploads/2024/06/A4-2023-03-01-Oversigtskort-sportshotel.pdf). The app includes the building reference plans, not a KP room allocation map; the part in use for KP has not been confirmed.
+
+Venue & room maps follows the Floor Plans First Stitch proposal. The main venue and Sportshotel Vejen use four bundled WebP plans; Danhostel Vejen Sport has directions and a virtual tour, but no indoor plan. The optional Area map opens a separate address and external Google Maps page, never an embedded diagram. Replacing the venue artwork only requires updating the bundled images, not a live feed.

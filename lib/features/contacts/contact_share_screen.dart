@@ -7,6 +7,7 @@ import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 
 import 'contact_card.dart';
+import 'contact_draft.dart';
 
 export 'contact_card.dart' show ContactField, buildContactVCard;
 
@@ -31,19 +32,45 @@ Future<void> copyContactValue(BuildContext context, String value) async {
   }
 }
 
-void openContactSharing(BuildContext context) {
-  Navigator.of(
-    context,
-  ).push(MaterialPageRoute<void>(builder: (_) => const ContactShareScreen()));
+Future<void> openContactSharing(
+  BuildContext context, {
+  ContactDraftRepository? drafts,
+}) => Navigator.of(context).push(
+  MaterialPageRoute<void>(builder: (_) => ContactShareScreen(drafts: drafts)),
+);
+
+Future<void> openMyContactQr(
+  BuildContext context, {
+  ContactDraftRepository? drafts,
+}) async {
+  final draft = await drafts?.read();
+  if (!context.mounted) return;
+  final card = draft?.vCard;
+  if (draft == null || card == null || !fitsContactQrBudget(card)) {
+    await openContactSharing(context, drafts: drafts);
+    return;
+  }
+  await _showPersonalQr(context, draft);
 }
+
+Future<void> _showPersonalQr(BuildContext context, ContactDraft draft) =>
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => _ContactPreview(
+          name: draft.name.trim(),
+          fields: draft.visibleFields,
+          allowResharing: draft.allowResharing,
+        ),
+      ),
+    );
 
 void openForwardedContact(BuildContext context, SavedContact contact) {
   if (!contact.allowResharing) return;
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (_) => _ContactPreview(
-        name: contact.name,
-        fields: contact.fields,
+        name: contact.originalName,
+        fields: contact.originalFields,
         forwarding: true,
       ),
     ),
@@ -51,7 +78,9 @@ void openForwardedContact(BuildContext context, SavedContact contact) {
 }
 
 class ContactShareScreen extends StatefulWidget {
-  const ContactShareScreen({super.key});
+  const ContactShareScreen({super.key, this.drafts});
+
+  final ContactDraftRepository? drafts;
 
   @override
   State<ContactShareScreen> createState() => _ContactShareScreenState();
@@ -75,6 +104,7 @@ String contactFieldLabel(ContactField field, AppLocalizations strings) =>
       ContactField.reddit => 'Reddit',
       ContactField.twitch => 'Twitch',
       ContactField.youtube => 'YouTube',
+      ContactField.linkedin => 'LinkedIn',
     };
 
 class ContactFieldMark extends StatelessWidget {
@@ -90,6 +120,7 @@ class ContactFieldMark extends StatelessWidget {
       ContactField.email => Icons.alternate_email,
       ContactField.phone => Icons.phone_outlined,
       ContactField.website => Icons.language,
+      ContactField.linkedin => Icons.work_outline,
       ContactField.other => Icons.notes_outlined,
       _ => null,
     };
@@ -107,17 +138,57 @@ class ContactFieldMark extends StatelessWidget {
 }
 
 class _ContactShareScreenState extends State<ContactShareScreen> {
-  final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _fields = <ContactField, String>{};
   final _selected = <ContactField>{};
   bool _allowResharing = false;
+  bool _loading = false;
+  bool _reportedWriteFailure = false;
 
-  Map<ContactField, String> get _visibleFields => {
-    for (final field in ContactField.values)
-      if (_selected.contains(field) && (_fields[field]?.isNotEmpty ?? false))
-        field: _fields[field]!,
-  };
+  ContactDraft get _draft => ContactDraft(
+    name: _name.text,
+    fields: _fields,
+    selected: _selected,
+    allowResharing: _allowResharing,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.drafts case final drafts?) {
+      _loading = true;
+      _restore(drafts);
+    }
+  }
+
+  Future<void> _restore(ContactDraftRepository drafts) async {
+    final restored = await drafts.read();
+    if (!mounted) return;
+    setState(() {
+      _name.text = restored.name;
+      _fields.addAll(restored.fields);
+      _selected.addAll(restored.selected);
+      _allowResharing = restored.allowResharing;
+      _loading = false;
+    });
+  }
+
+  Future<void> _saveDraft() async {
+    final drafts = widget.drafts;
+    if (drafts == null) return;
+    try {
+      await drafts.save(_draft);
+      _reportedWriteFailure = false;
+    } catch (_) {
+      if (!mounted || _reportedWriteFailure) return;
+      _reportedWriteFailure = true;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.savedContactsWriteFailed),
+        ),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -125,11 +196,48 @@ class _ContactShareScreenState extends State<ContactShareScreen> {
     super.dispose();
   }
 
-  static const _coreFields = [
-    ContactField.email,
-    ContactField.phone,
+  static const _coreFields = [ContactField.email, ContactField.phone];
+
+  static const _messagingFields = [
     ContactField.discord,
+    ContactField.whatsapp,
+    ContactField.telegram,
+    ContactField.signal,
+    ContactField.messenger,
+    ContactField.snapchat,
+    ContactField.slack,
   ];
+  static const _socialFields = [
+    ContactField.instagram,
+    ContactField.threads,
+    ContactField.linkedin,
+    ContactField.reddit,
+    ContactField.twitch,
+    ContactField.youtube,
+  ];
+
+  Widget _fieldGroup(
+    BuildContext context, {
+    required String id,
+    required String title,
+    required IconData icon,
+    required List<ContactField> fields,
+  }) => _ContactSurface(
+    padding: EdgeInsets.zero,
+    child: ExpansionTile(
+      key: PageStorageKey('contact-share-group-$id'),
+      title: Text(title),
+      leading: Icon(icon),
+      maintainState: true,
+      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      children: [
+        for (final field in fields) ...[
+          _fieldTile(context, field),
+          const SizedBox(height: 8),
+        ],
+      ],
+    ),
+  );
 
   Future<void> _editField(
     ContactField field, {
@@ -154,13 +262,15 @@ class _ContactShareScreenState extends State<ContactShareScreen> {
           keyboardType: switch (field) {
             ContactField.email => TextInputType.emailAddress,
             ContactField.phone => TextInputType.phone,
-            ContactField.website => TextInputType.url,
+            ContactField.website || ContactField.linkedin => TextInputType.url,
             _ => TextInputType.text,
           },
           decoration: InputDecoration(
             labelText: label,
             helperText: switch (field) {
               ContactField.signal => s.contactSignalLinkHint,
+              ContactField.discord => s.contactDiscordShareHint,
+              ContactField.linkedin => s.contactLinkedInHint,
               ContactField.other => s.contactOtherSharedHint,
               _ => null,
             },
@@ -198,6 +308,7 @@ class _ContactShareScreenState extends State<ContactShareScreen> {
         if (includeAfterSave) _selected.add(field);
       }
     });
+    _saveDraft();
   }
 
   Widget _fieldTile(BuildContext context, ContactField field) {
@@ -269,6 +380,7 @@ class _ContactShareScreenState extends State<ContactShareScreen> {
                       _selected.remove(field);
                     }
                   });
+                  _saveDraft();
                 },
               ),
             ),
@@ -281,149 +393,153 @@ class _ContactShareScreenState extends State<ContactShareScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final name = _name.text.trim();
-    final selected = _visibleFields;
-    final card = name.isEmpty
-        ? null
-        : buildContactVCard(name, selected, allowResharing: _allowResharing);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final draft = _draft;
+    final card = draft.vCard;
     final overBudget = card != null && !fitsContactQrBudget(card);
+    final canShowQr = card != null && !overBudget;
     return Scaffold(
       appBar: _contactAppBar(context, strings.shareMyContact),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 650),
-            child: Form(
-              key: _form,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  _ContactSurface(
-                    emphasized: true,
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      children: [
-                        Text(
-                          _name.text.trim().isEmpty
-                              ? strings.contactQrLabel
-                              : _name.text.trim(),
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        if (overBudget)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              strings.contactQrOverBudget,
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        else
-                          ContactQrDisplay(data: card, width: 200),
-                        const SizedBox(height: 8),
-                        if (!overBudget)
-                          Text(
-                            strings.contactScanOnOtherPhone,
-                            textAlign: TextAlign.center,
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _ContactSurface(
-                    child: TextFormField(
-                      controller: _name,
-                      maxLength: 80,
-                      onChanged: (_) => setState(() {}),
-                      decoration: InputDecoration(
-                        labelText: strings.contactDisplayName,
-                        helperText: strings.contactNameToDisplayHint,
-                        helperMaxLines: 3,
-                        border: const OutlineInputBorder(),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? strings.contactNameRequired
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _RecipientCard(
-                    heading: strings.contactExactPreview,
-                    name: _name.text.trim(),
-                    fields: _visibleFields,
-                  ),
-                  const SizedBox(height: 20),
-                  _ContactSurface(
-                    padding: EdgeInsets.zero,
-                    child: SwitchListTile(
-                      key: const Key('allow-contact-resharing'),
-                      value: _allowResharing,
-                      title: Text(strings.contactAllowResharing),
-                      subtitle: Text(strings.contactResharingLimit),
-                      onChanged: (value) =>
-                          setState(() => _allowResharing = value),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _ContactSectionTitle(strings.contactFieldsHeading),
-                  const SizedBox(height: 8),
-                  for (final field in _coreFields) ...[
-                    _fieldTile(context, field),
-                    const SizedBox(height: 8),
-                  ],
-                  _ContactSurface(
-                    padding: EdgeInsets.zero,
-                    child: ExpansionTile(
-                      title: Text(strings.contactOptionalNetworks),
-                      leading: const Icon(Icons.alternate_email),
-                      maintainState: true,
-                      childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                      children: [
-                        for (final field in ContactField.values)
-                          if (!_coreFields.contains(field)) ...[
-                            _fieldTile(context, field),
-                            const SizedBox(height: 8),
-                          ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    strings.contactShareIntro,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton.icon(
-                    onPressed: card == null || overBudget
-                        ? null
-                        : () {
-                            if (!_form.currentState!.validate()) return;
-                            final allowResharing = _allowResharing;
-                            final selected =
-                                Map<ContactField, String>.unmodifiable(
-                                  _visibleFields,
-                                );
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => _ContactPreview(
-                                  name: name,
-                                  fields: selected,
-                                  allowResharing: allowResharing,
+            child: _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      _ContactSurface(
+                        emphasized: true,
+                        padding: EdgeInsets.zero,
+                        child: InkWell(
+                          key: const Key('contact-share-qr-preview'),
+                          onTap: canShowQr
+                              ? () => _showPersonalQr(context, draft)
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              children: [
+                                Text(
+                                  card == null
+                                      ? strings.contactQrLabel
+                                      : draft.name.trim(),
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: scheme.onPrimaryContainer,
+                                  ),
                                 ),
-                              ),
-                            );
+                                const SizedBox(height: 8),
+                                if (overBudget)
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      strings.contactQrOverBudget,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: scheme.onPrimaryContainer,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  ContactQrDisplay(data: card, width: 168),
+                                if (canShowQr) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    strings.contactQrTapToEnlarge,
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _ContactSurface(
+                        padding: const EdgeInsets.all(12),
+                        child: TextFormField(
+                          controller: _name,
+                          maxLength: 80,
+                          onChanged: (_) {
+                            setState(() {});
+                            _saveDraft();
                           },
-                    icon: const Icon(Icons.qr_code),
-                    label: Text(strings.contactShowQr),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
+                          style: TextStyle(color: scheme.onPrimaryContainer),
+                          cursorColor: scheme.onPrimaryContainer,
+                          decoration: InputDecoration(
+                            labelText: strings.contactDisplayName,
+                            labelStyle: TextStyle(
+                              color: scheme.onPrimaryContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            helperText: strings.contactNameToDisplayHint,
+                            helperMaxLines: 3,
+                            filled: true,
+                            fillColor: scheme.primaryContainer,
+                            border: OutlineInputBorder(
+                              borderSide: BorderSide(color: scheme.primary),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderSide: BorderSide(color: scheme.primary),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _ContactSurface(
+                        padding: EdgeInsets.zero,
+                        child: SwitchListTile(
+                          key: const Key('allow-contact-resharing'),
+                          value: _allowResharing,
+                          title: Text(strings.contactAllowResharing),
+                          subtitle: Text(strings.contactResharingLimit),
+                          onChanged: (value) {
+                            setState(() => _allowResharing = value);
+                            _saveDraft();
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _ContactSectionTitle(strings.contactFieldsHeading),
+                      const SizedBox(height: 8),
+                      for (final field in _coreFields) ...[
+                        _fieldTile(context, field),
+                        const SizedBox(height: 8),
+                      ],
+                      _fieldGroup(
+                        context,
+                        id: 'messaging',
+                        title: strings.contactMessagingApps,
+                        icon: Icons.chat_bubble_outline,
+                        fields: _messagingFields,
+                      ),
+                      const SizedBox(height: 8),
+                      _fieldGroup(
+                        context,
+                        id: 'social',
+                        title: strings.contactSocialProfiles,
+                        icon: Icons.people_outline,
+                        fields: _socialFields,
+                      ),
+                      const SizedBox(height: 8),
+                      _fieldGroup(
+                        context,
+                        id: 'other',
+                        title: strings.contactOtherLinks,
+                        icon: Icons.link,
+                        fields: const [
+                          ContactField.website,
+                          ContactField.other,
+                        ],
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -512,13 +628,11 @@ class _RecipientCard extends StatelessWidget {
     required this.name,
     required this.fields,
     this.canCopy = false,
-    this.heading,
   });
 
   final String name;
   final Map<ContactField, String> fields;
   final bool canCopy;
-  final String? heading;
 
   @override
   Widget build(BuildContext context) {
@@ -528,16 +642,9 @@ class _RecipientCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (heading case final label?) ...[
-            Semantics(
-              header: true,
-              child: Text(label, style: theme.textTheme.titleMedium),
-            ),
-            const SizedBox(height: 6),
-          ],
-          Text(
-            name.isEmpty ? strings.contactDisplayName : name,
-            style: theme.textTheme.headlineSmall,
+          Semantics(
+            header: true,
+            child: Text(name, style: theme.textTheme.headlineSmall),
           ),
           for (final entry in fields.entries) ...[
             const Divider(height: 16),
@@ -629,13 +736,8 @@ class _ContactPreviewState extends State<_ContactPreview> {
           children: [
             Semantics(
               header: true,
-              child: Text(
-                strings.contactRecipientView,
-                style: theme.textTheme.titleMedium,
-              ),
+              child: Text(widget.name, style: theme.textTheme.titleMedium),
             ),
-            const SizedBox(height: 4),
-            Text(widget.name, style: theme.textTheme.titleSmall),
             for (final entry in widget.fields.entries)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
@@ -711,8 +813,6 @@ class _ContactPreviewState extends State<_ContactPreview> {
                         ),
                       ),
                       const SizedBox(height: 24),
-                      _ContactSectionTitle(strings.contactRecipientView),
-                      const SizedBox(height: 8),
                       _RecipientCard(
                         name: widget.name,
                         fields: widget.fields,

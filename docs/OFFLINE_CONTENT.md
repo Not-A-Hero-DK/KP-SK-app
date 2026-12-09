@@ -1,53 +1,59 @@
 # KP/SK offline maps and content updates
 
+## Today announcements
+
+Configure `--dart-define=KP_TODAY_NEWS_URL=https://…/news.json` in the
+build once the organizers choose the public host (or set the optional GitHub
+repository variable `KP_TODAY_NEWS_URL` for mobile release builds). Publish plain UTF-8 JSON with
+a short cache lifetime (and CORS for the app's web origin). For example:
+
+```json
+{"version":1,"announcements":[{"id":"arrival-2027","title":"Arrival","body":"Doors open at 15:00.","expiresAt":"2027-03-04T17:00:00Z"}]}
+```
+
+List active announcements newest-first; retain an ID when editing the same
+notice so dismissals stick. To retract a notice, remove it from the feed.
+`expiresAt` is optional and should be UTC. Always publish the feed first.
+Existing opt-in Android Event Updates push can alert people (use
+`news_id` as custom data to refresh an open app); push is not the source of
+truth and is not required to read news. No login, receipt tracking or private
+participant detail belongs in this feed. The app reads on startup/resume and
+periodically while active, keeps the last valid response offline and does not
+fetch if the URL is unset. No public host is configured just by adding this
+client.
+
+
 ## Release baseline
 
-Ship the approved Vejen Idrætscenter ground and basement plans inside the
-native app so guests can open them on first launch in airplane mode, without
-signing in or downloading a separate pack. The official raw PDFs were
-1,103,695 and 1,036,549 bytes respectively when checked on December 5, 2026.
+The venue and hotel operator's WebP floor plans ship with the native app and
+open without a download or sign-in. Mads confirmed on December 9, 2026 that
+the existing maps can be included for now. They are building reference plans,
+not KP room allocations or a statement about which hotel areas attendees may
+use. Do not mark the suspected cutoff by the ground-floor coffee-zone stairs
+until the organisers confirm the KP area and whether they will supply a
+different map.
 
-- [Venue floor plans and source](https://sportscenterdk.com/omraader/):
+- [Vejen Idrætscenter floor plans](https://sportscenterdk.com/omraader/):
   [ground floor PDF](https://sportscenterdk.com/wp-content/uploads/2026/01/Oversigtskort-VIC-Stueplan-2026.pdf)
   and [basement PDF](https://sportscenterdk.com/wp-content/uploads/2026/01/Oversigtskort-VIC-Kaelderplan-2026.pdf).
-- Before shipping, get permission from the venue/rightsholder to redistribute
-  the plans and to create image versions. Confirm this is the correct building
-  and revision and have the organisers verify conference-specific room
-  mappings and accessibility notes separately. The organisers' own approved KP
-  plans are still required for the release bundle. No venue-provider preview
-  images are committed.
-- Put the approved, legible WebP exports at
-  `assets/venue/ground.webp` and `assets/venue/basement.webp`.
-  Preserve source attribution and record the revision and permission.
-  Start with lossless compression and check the smallest room labels at
-  maximum zoom on a phone. Compare asset size and readability before reducing
-  resolution. Add a verified text directory as the screen-reader alternative.
-- Rebuild, install without having opened the app online, enable airplane mode,
-  and check both floors under Info. Confirm the Offline checklist reports the
-  actual bundled floors. Check Android and iOS independently. First-load
-  offline is a native app promise, not a promise for an uncached website.
+  The app loads `assets/venue/ground.webp` and `assets/venue/basement.webp`.
+- [Sportshotel Vejen ground and first floors](https://sportscenterdk.com/wp-content/uploads/2024/06/A4-2023-03-01-Oversigtskort-sportshotel.pdf).
+  The app loads `assets/venue/hotel-ground.webp` and `assets/venue/hotel-first.webp`.
+  The Hotel panel shows walking directions, not a separate PDF button.
+- Danhostel has no bundled floor plan; its walking directions and virtual
+  tour remain online. Preserve attribution and record the edition of any
+  replacement artwork in `assets/venue/source.json`.
+- For release QA, install without having opened the app online, enable
+  airplane mode, and open all four maps in **More → Venue & room maps**.
+  Check small map labels, pinch, zoom, rotation and the Offline checklist.
+  Check Android and iOS independently. First-load offline is a native app
+  promise, not a promise for an uncached website.
 
-## Local floor-plan test
-
-Mads's checkout contains two venue-provider WebP placeholders for local testing:
-`assets/venue/preview-ground.webp` and `assets/venue/preview-basement.webp`.
-They are ignored by Git and add 434,188 bytes before APK compression. They are
-not the organisers' conference maps. Do not copy these files into a shared
-workspace or distribute a build that contains them.
-
-Restart a debug build after placing the files, then open **Info → Venue & room maps**. Both floor tabs open from the app bundle. Tap
-the map or **Open full screen** for a larger view that turns the landscape
-map in portrait and supports pinch, pan and rotation. A test web build made
-in release mode needs `--dart-define=KP_VENUE_PREVIEW=true` to show the local
-placeholders. No placeholder disclaimer is shown in the map UI; build guards
-and the approved asset requirements remain unchanged.
-
-The standard Android and iOS store build scripts reject checkouts containing
-either preview file. Move them out of `assets/venue/` before any distributable
-build, including a manual Flutter build: Flutter can package files from that
-directory even when a release build does not display previews. Use the
-unprefixed filenames above only for approved release assets. When both forms
-are present, the app prefers approved unprefixed files.
+The standard Android and iOS release scripts still reject any local-only
+`assets/venue/preview-*.webp` file. No such files are needed for the four maps
+above. Before uploading to Play, inspect the exact candidate AAB:
+`jar tf app-release.aab` should list all four named WebPs under
+`base/assets/flutter_assets/assets/venue/` and no `preview-*.webp` entries.
 
 ## Test EPUB revision path
 

@@ -1,16 +1,20 @@
 import EventKit
 import EventKitUI
 import Flutter
+import MessageUI
 import Security
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let calendarExport = CalendarExport()
+  private let taxiSms = TaxiSmsComposer()
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
@@ -20,6 +24,32 @@ import UIKit
       name: "kp_sk/calendar", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     calendarChannel.setMethodCallHandler { [calendarExport = self.calendarExport] call, result in
       calendarExport.handle(call, result: result)
+    }
+    let smsChannel = FlutterMethodChannel(
+      name: "kp_sk/taxi_sms", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    smsChannel.setMethodCallHandler { [taxiSms = self.taxiSms] call, result in
+      taxiSms.handle(call, result: result)
+    }
+    let notifications = FlutterMethodChannel(
+      name: "kp_sk/notification_settings", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    notifications.setMethodCallHandler { call, result in
+      guard call.method == "openSettings" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let path: String
+      if #available(iOS 15.4, *) {
+        path = UIApplication.openNotificationSettingsURLString
+      } else {
+        path = UIApplication.openSettingsURLString
+      }
+      guard let url = URL(string: path) else {
+        result(false)
+        return
+      }
+      DispatchQueue.main.async {
+        UIApplication.shared.open(url, options: [:], completionHandler: { result($0) })
+      }
     }
     let channel = FlutterMethodChannel(
       name: "kp_sk/session", binaryMessenger: engineBridge.applicationRegistrar.messenger())
@@ -77,6 +107,56 @@ import UIKit
 
   private static var sessionStorageError: FlutterError {
     FlutterError(code: "session_storage", message: "Could not access the saved session.", details: nil)
+  }
+}
+
+private final class TaxiSmsComposer: NSObject, MFMessageComposeViewControllerDelegate {
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "compose" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    guard let arguments = call.arguments as? [String: String],
+      let recipient = arguments["recipient"],
+      recipient.range(of: "^[+][0-9]{7,15}$", options: .regularExpression) != nil,
+      let body = arguments["body"], !body.isEmpty
+    else {
+      result(false)
+      return
+    }
+    DispatchQueue.main.async {
+      guard MFMessageComposeViewController.canSendText() else {
+        result(false)
+        return
+      }
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+      var host = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+      while let presented = host?.presentedViewController, !presented.isBeingDismissed {
+        host = presented
+      }
+      guard let presenter = host, presenter.viewIfLoaded?.window != nil else {
+        result(false)
+        return
+      }
+      if presenter is MFMessageComposeViewController {
+        result(true)
+        return
+      }
+      let composer = MFMessageComposeViewController()
+      composer.recipients = [recipient]
+      composer.body = body
+      composer.messageComposeDelegate = self
+      presenter.present(composer, animated: true)
+      result(true)
+    }
+  }
+
+  func messageComposeViewController(
+    _ controller: MFMessageComposeViewController, didFinishWith result: MessageComposeResult
+  ) {
+    controller.dismiss(animated: true)
   }
 }
 

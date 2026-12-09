@@ -36,7 +36,7 @@ void main() {
       }
     },
   );
-  testWidgets('phone-width Danish shortcuts and safety labels stay readable', (
+  testWidgets('phone-width Danish welcome and safety labels stay readable', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -45,13 +45,7 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(ConferenceApp(store: _MemoryStore()));
     await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('today-map-shortcut')),
-        matching: find.text('Kort'),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Tak, fordi du bruger appen!'), findsOneWidget);
     await tester.tap(find.byType(NavigationDestination).last);
     await tester.pumpAndSettle();
     final hosts = find.text('Tryghedsværter');

@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   test(
-    'red primary buttons are legible in both themes and accessibility modes',
+    'standard and alternate controls and area labels retain text contrast',
     () {
       final edition = ConferenceEdition.kp2027;
       for (final brightness in Brightness.values) {
@@ -26,8 +26,22 @@ void main() {
             final fg = foreground.computeLuminance();
             final contrast =
                 (math.max(bg, fg) + .05) / (math.min(bg, fg) + .05);
-            expect(background.toARGB32(), color);
-            expect(foreground, Colors.white);
+            if (colourBlind) {
+              expect(background.toARGB32(), isNot(color));
+              expect(foreground, theme.colorScheme.onPrimary);
+              if (!states.contains(WidgetState.hovered) &&
+                  !states.contains(WidgetState.pressed)) {
+                expect(
+                  background,
+                  brightness == Brightness.dark
+                      ? const Color(0xff88ccee)
+                      : const Color(0xff004488),
+                );
+              }
+            } else {
+              expect(background.toARGB32(), color);
+              expect(foreground, Colors.white);
+            }
             expect(contrast, greaterThanOrEqualTo(4.5));
           }
           final disabled = {WidgetState.disabled, WidgetState.hovered};
@@ -39,7 +53,11 @@ void main() {
           expect(focus.width, 3);
           expect(
             focus.color,
-            brightness == Brightness.dark
+            colourBlind
+                ? (brightness == Brightness.dark
+                      ? const Color(0xffddaa33)
+                      : const Color(0xff733b00))
+                : brightness == Brightness.dark
                 ? const Color(0xff7bb3e0)
                 : const Color(0xff256292),
           );
@@ -53,10 +71,26 @@ void main() {
             style.side!.resolve({WidgetState.disabled, WidgetState.focused}),
             isNull,
           );
-          expect(
-            theme.navigationBarTheme.indicatorColor,
-            isNot(style.backgroundColor!.resolve({})),
-          );
+          if (!colourBlind) {
+            expect(
+              theme.navigationBarTheme.indicatorColor,
+              isNot(style.backgroundColor!.resolve({})),
+            );
+          }
+          final appearance = theme.extension<ConferenceAppearance>()!;
+          final areaText = colourBlind
+              ? theme.colorScheme.onSurface
+              : ConferenceBrand.kp27.navy;
+          for (final name in ConferenceBrand.kp27AreaTints.keys) {
+            final bg = appearance
+                .areaTint(name, brightness)!
+                .computeLuminance();
+            final fg = areaText.computeLuminance();
+            expect(
+              (math.max(bg, fg) + .05) / (math.min(bg, fg) + .05),
+              greaterThanOrEqualTo(4.5),
+            );
+          }
           expect(edition.brand.red, const Color(0xffff0000));
           expect(
             theme.extension<ConferenceAppearance>()!.brand.areaTints,

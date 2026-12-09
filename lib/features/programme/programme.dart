@@ -90,9 +90,20 @@ class ProgrammeController extends ChangeNotifier {
     }
   }
 
-  bool hasConflict(Activity activity) =>
+  bool hasConflict(Activity activity, {ProgrammeSession? session}) =>
       isSaved(activity) &&
-      activities.any((other) => isSaved(other) && activity.overlaps(other));
+      activities.any(
+        (other) =>
+            isSaved(other) &&
+            other.id != activity.id &&
+            (session == null
+                ? activity.overlaps(other)
+                : other.sessions.any(
+                    (otherSession) =>
+                        session.start.isBefore(otherSession.end) &&
+                        otherSession.start.isBefore(session.end),
+                  )),
+      );
 
   Future<void> toggle(Activity activity) async {
     if (_saving) return;

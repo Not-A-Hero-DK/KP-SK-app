@@ -1,0 +1,298 @@
+import 'package:flutter/foundation.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/generated/app_localizations.dart';
+import '../programme/programme.dart';
+import '../venue/venue_maps_screen.dart';
+import 'book_updates.dart';
+
+class OfflineDownloadsScreen extends StatefulWidget {
+  const OfflineDownloadsScreen({
+    super.key,
+    this.updates,
+    this.onRemoved,
+    this.programme,
+  });
+
+  final BookUpdates? updates;
+  final VoidCallback? onRemoved;
+  final ProgrammeController? programme;
+
+  @override
+  State<OfflineDownloadsScreen> createState() => _OfflineDownloadsScreenState();
+}
+
+class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
+  late Future<List<BookDownload>> _downloads = _load();
+  bool _removing = false;
+  AssetBundle? _bundle;
+  Future<Set<VenueFloor>>? _floors;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bundle = DefaultAssetBundle.of(context);
+    if (!identical(_bundle, bundle)) {
+      _bundle = bundle;
+      _floors = bundledVenueFloors(bundle);
+    }
+  }
+
+  Future<List<BookDownload>> _load() async =>
+      await widget.updates?.downloads() ?? [];
+
+  Future<void> _remove(BookDownload download) async {
+    if (_removing) return;
+    final s = AppLocalizations.of(context)!;
+    final material = MaterialLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.offlineDownloadsDelete),
+        content: Text(s.offlineDownloadsDeleteConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(material.cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.offlineDownloadsDelete),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _removing) return;
+    setState(() => _removing = true);
+    try {
+      await widget.updates!.removeDownload(download);
+      // Refresh the reader even if this screen was closed during deletion.
+      widget.onRemoved?.call();
+      if (mounted) setState(() => _downloads = _load());
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.offlineDownloadsDeleteFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _removing = false);
+    }
+  }
+
+  String _fileSize(BuildContext context, int bytes) {
+    final language = Localizations.localeOf(context).languageCode;
+    final locale = language == 'nn' ? 'nb' : language;
+    if (bytes < 1000) {
+      return '${NumberFormat.decimalPattern(locale).format(bytes)} B';
+    }
+    final format = NumberFormat('#,##0.#', locale);
+    return bytes < 1000000
+        ? '${format.format(bytes / 1000)} kB'
+        : '${format.format(bytes / 1000000)} MB';
+  }
+
+  String _programmeStatus(BuildContext context, AppLocalizations strings) {
+    final cached = widget.programme?.cachedAt;
+    if (cached == null) return strings.offlineNotSaved;
+    final local = cached.toLocal();
+    final material = MaterialLocalizations.of(context);
+    final date = material.formatMediumDate(local);
+    final time = material.formatTimeOfDay(
+      TimeOfDay.fromDateTime(local),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return strings.offlineProgrammeSavedAt('$date · $time');
+  }
+
+  Widget _offlineStatus(BuildContext context, AppLocalizations strings) {
+    final programme = widget.programme;
+    Widget programmeStatus() => _OfflineStatusRow(
+      icon: Icons.event_note_outlined,
+      title: strings.programme,
+      status: _programmeStatus(context, strings),
+      // A cached response can legitimately contain an unpublished program.
+      // The timestamp confirms only that a response was saved, not its contents.
+      detail: programme?.schedulePublished == false
+          ? strings.scheduleNotPublished
+          : null,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                strings.offlineStatusTitle,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (programme == null)
+              programmeStatus()
+            else
+              ListenableBuilder(
+                listenable: programme,
+                builder: (_, _) => programmeStatus(),
+              ),
+            const Divider(height: 20),
+            FutureBuilder<Set<VenueFloor>>(
+              future: _floors,
+              builder: (context, snapshot) {
+                final floors = snapshot.data ?? const <VenueFloor>{};
+                final status = snapshot.hasError
+                    ? strings.offlineMapsStatusUnknown
+                    : snapshot.connectionState != ConnectionState.done
+                    ? null
+                    : floors.isEmpty
+                    ? strings.offlineMapsUnavailable
+                    : kIsWeb
+                    ? strings.offlineMapsInWebBuild
+                    : floors.length == VenueFloor.floorPlans.length
+                    ? strings.offlineMapsIncluded
+                    : strings.offlineMapsPartial;
+                return _OfflineStatusRow(
+                  icon: Icons.map_outlined,
+                  title: strings.offlineVenueMaps,
+                  status: status,
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(s.settingsOfflineDownloads),
+        backgroundColor: theme.colorScheme.surfaceContainerLow,
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: FutureBuilder<List<BookDownload>>(
+              future: _downloads,
+              builder: (context, snapshot) {
+                final loading =
+                    snapshot.connectionState != ConnectionState.done;
+                final downloads = snapshot.data ?? const <BookDownload>[];
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                  children: [
+                    _offlineStatus(context, s),
+                    const SizedBox(height: 16),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        s.offlineBookStorage,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    if (loading)
+                      const Center(child: CircularProgressIndicator())
+                    else if (snapshot.hasError) ...[
+                      Text(s.offlineDownloadsError),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton(
+                          onPressed: () => setState(() => _downloads = _load()),
+                          child: Text(s.retry),
+                        ),
+                      ),
+                    ] else ...[
+                      Text(
+                        s.offlineBookStorageUsage(
+                          _fileSize(
+                            context,
+                            downloads.fold(
+                              0,
+                              (total, file) => total + file.bytes,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      if (downloads.isEmpty) Text(s.offlineDownloadsEmpty),
+                      for (final download in downloads)
+                        Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.menu_book_outlined),
+                            title: Text(s.bookTestLabel),
+                            subtitle: Text(
+                              'v${download.revision} · ${_fileSize(context, download.bytes)}',
+                            ),
+                            trailing: IconButton(
+                              tooltip: s.offlineDownloadsDelete,
+                              onPressed: _removing
+                                  ? null
+                                  : () => _remove(download),
+                              icon: const Icon(Icons.delete_outline),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OfflineStatusRow extends StatelessWidget {
+  const _OfflineStatusRow({
+    required this.icon,
+    required this.title,
+    required this.status,
+    this.detail,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? status;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(child: Icon(icon, size: 20)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: theme.textTheme.titleSmall),
+              for (final label in [status, detail].nonNulls) ...[
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}

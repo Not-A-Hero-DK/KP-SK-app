@@ -1,14 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/conference_app.dart';
-import 'package:kp_sk_app/features/info/information_screen.dart';
 import 'package:kp_sk_app/features/contacts/contact_share_screen.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/venue/venue_maps_screen.dart';
-import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -20,21 +16,31 @@ void main() {
     expect(find.byKey(const Key('more-heading')), findsOneWidget);
     expect(find.byKey(const ValueKey('guide-search')), findsNothing);
     expect(find.text('Practical Guide'), findsNothing);
-    expect(find.text('About Knudepunkt'), findsNothing);
+    final settings = find.byKey(const Key('info-settings'));
+    final about = find.byKey(const Key('info-about'));
+    await tester.scrollUntilVisible(
+      about,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(
+      tester.getTopLeft(about).dy,
+      closeTo(tester.getBottomLeft(settings).dy + 1, 2),
+    );
     expect(find.text('A Week in Copenhagen'), findsNothing);
     expect(find.text('Travel & nearby'), findsOneWidget);
     expect(find.text('Travel to Vejen'), findsNothing);
     expect(find.text('Plan a train journey with DSB'), findsNothing);
     expect(find.text('Accessibility guide'), findsOneWidget);
     expect(find.text('Meals & practical essentials'), findsOneWidget);
-    expect(find.text('What works offline'), findsOneWidget);
+    expect(find.text('What works offline'), findsNothing);
     expect(find.text('Information desk & FAQ'), findsOneWidget);
-    expect(find.text('Organisers'), findsOneWidget);
+    expect(find.text('Organizers'), findsOneWidget);
     expect(find.text('Safety & care team'), findsNothing);
     double y(String title) => tester.getTopLeft(find.text(title)).dy;
     expect(y('Safety on site'), lessThan(y('Venue & room maps')));
     expect(y('Safety hosts'), closeTo(y('Quiet spaces'), 1));
-    expect(y('What works offline'), lessThan(y('Event contacts')));
+    expect(y('Meals & practical essentials'), lessThan(y('Event contacts')));
 
     await _tap(tester, find.text('Venue & room maps'));
     expect(find.byType(VenueMapsScreen), findsOneWidget);
@@ -49,6 +55,10 @@ void main() {
       expect(find.text('safe@knudepunkt27.dk'), findsNothing);
       expect(find.text('Safety policies'), findsNothing);
       expect(find.textContaining('24/7'), findsNothing);
+      expect(find.text('Quiet Lounge'), findsOneWidget);
+      expect(find.text('Sleeping areas'), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('quiet-spaces-safety-hosts')));
+      expect(find.text('safe@knudepunkt27.dk'), findsOneWidget);
     },
   );
 
@@ -59,6 +69,8 @@ void main() {
     final opened = <String>[];
     final copied = <String>[];
     final messenger = tester.binding.defaultBinaryMessenger;
+    const composer = MethodChannel('kp_sk/taxi_sms');
+    messenger.setMockMethodCallHandler(composer, (call) async => false);
     messenger.setMockMethodCallHandler(launcher, (call) async {
       expect(call.method, 'launch');
       expect(call.arguments['useWebView'], isFalse);
@@ -72,13 +84,15 @@ void main() {
       return null;
     });
     addTearDown(() {
+      messenger.setMockMethodCallHandler(composer, null);
       messenger.setMockMethodCallHandler(launcher, null);
       messenger.setMockMethodCallHandler(SystemChannels.platform, null);
     });
     await _openInfo(tester);
     await _tap(tester, find.text('Travel & nearby'));
     expect(opened, isEmpty);
-    await _tap(tester, find.text('Petersmindevej 1, 6600 Vejen'));
+    Finder travelAction(String id) => find.byKey(Key('travel-$id'));
+    await _tap(tester, travelAction('venue-directions'));
     final venue = Uri.parse(opened.last);
     expect(venue.host, 'www.google.com');
     expect(venue.path, '/maps/dir/');
@@ -87,18 +101,44 @@ void main() {
     expect(opened.last, 'https://knudepunkt27.dk/practical-info/');
     await _tap(tester, find.text('Plan a train journey with DSB'));
     expect(opened.last, 'https://www.dsb.dk/en/');
-    await _tap(tester, find.text('Dantaxi 67 · +45 28 14 98 98'));
+    final beforeTaxis = opened.length;
+    await _tap(tester, find.text('Dantaxi 67'));
+    await _tap(tester, find.text('+45 28 14 98 98'));
+    expect(opened, hasLength(beforeTaxis));
+    await _tap(tester, travelAction('dantaxi-call'));
     expect(opened.last, 'tel:+4528149898');
-    await _tap(tester, find.text('Fønix Taxa · SMS +45 61 48 14 14'));
+    await _tap(tester, travelAction('dantaxi-sms'));
+    expect(opened.last, 'sms:+4528149898');
+    await _tap(tester, travelAction('fonix-sms'));
     expect(opened.last, 'sms:+4561481414');
-    await _tap(tester, find.text('+45 75 36 22 22'));
+    await _tap(tester, travelAction('fonix-call'));
+    expect(opened.last, 'tel:+4561481414');
+    await _tap(tester, travelAction('pizza-shot-call'));
     expect(opened.last, 'tel:+4575362222');
-    await _tap(tester, find.text('REMA 1000'));
+    await _tap(tester, travelAction('pizza-shot-menu'));
+    expect(opened.last, 'https://pizzashot.dk/menu');
+    await _tap(tester, travelAction('pizza-shot-directions'));
+    final pizzaShotRoute = Uri.parse(opened.last);
+    expect(pizzaShotRoute.path, '/maps/dir/');
+    expect(
+      pizzaShotRoute.queryParameters['destination'],
+      contains('Pizza Shot'),
+    );
+    await _tap(tester, travelAction('viking-menu'));
+    expect(opened.last, 'https://www.viking-pizza.dk/menukort');
+    await _tap(tester, travelAction('viking-directions'));
+    final vikingRoute = Uri.parse(opened.last);
+    expect(vikingRoute.path, '/maps/dir/');
+    expect(
+      vikingRoute.queryParameters['destination'],
+      contains('Viking Pizza'),
+    );
+    await _tap(tester, travelAction('rema-directions'));
     expect(
       Uri.parse(opened.last).queryParameters['destination'],
       contains('Askovvej 2A'),
     );
-    await _tap(tester, find.text('Circle K Vejen'));
+    await _tap(tester, travelAction('circle-k-directions'));
     expect(
       Uri.parse(opened.last).queryParameters['destination'],
       contains('Circle K Vejen'),
@@ -106,7 +146,8 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Safety hosts'));
-    await _tap(tester, find.text('safe@knudepunkt27.dk'));
+    expect(find.text('safe@knudepunkt27.dk'), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('safety-contact-email')));
     await _tap(tester, find.text('Safety policies'));
     expect(opened.skip(opened.length - 2), [
       'mailto:safe@knudepunkt27.dk',
@@ -120,15 +161,22 @@ void main() {
     ]);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('Organisers'));
+    await _tap(tester, find.text('Organizers'));
     expect(find.text('info@knudepunkt27.dk'), findsOneWidget);
     expect(find.text('content@knudepunkt27.dk'), findsOneWidget);
     await _tap(tester, find.text('content@knudepunkt27.dk'));
     expect(opened.last, 'mailto:content@knudepunkt27.dk');
     await _tap(tester, find.byTooltip('Copy contact email').last);
     expect(copied.last, 'content@knudepunkt27.dk');
+    final bridge = find.widgetWithText(ExpansionTile, 'Bridge Officers');
     await _tap(tester, find.text('Bridge Officers'));
-    expect(find.text('Rebecca Møller Alkjær'), findsOneWidget);
+    final bridgeName = find.text('Rebecca Møller Alkjær');
+    expect(bridgeName, findsOneWidget);
+    expect(tester.getTopLeft(bridgeName).dx, tester.getTopLeft(bridge).dx);
+    expect(
+      tester.getTopLeft(find.text('Bar, Content & Lounge')).dx,
+      tester.getTopLeft(bridge).dx,
+    );
   });
 
   testWidgets('Travel & nearby fits a narrow phone with large text', (
@@ -158,6 +206,11 @@ void main() {
     expect(find.textContaining('Arrive from 15:00 Thursday'), findsNothing);
     await _tap(tester, find.text('When can I arrive?'));
     expect(find.textContaining('Arrive from 15:00 Thursday'), findsOneWidget);
+    await _tap(tester, find.text('Can I bring my own alcohol?'));
+    expect(
+      find.textContaining('please only drink them in the apartments'),
+      findsOneWidget,
+    );
     await tester.scrollUntilVisible(find.text('Official FAQ'), 140);
     expect(find.text('Official FAQ').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -175,78 +228,84 @@ void main() {
     expect(find.byType(SavedContactsScreen), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await _tap(tester, find.text('Event updates'));
+    await _tap(tester, find.byKey(const Key('more-event-updates')));
     expect(
-      find.text('This app can’t receive organiser updates yet.'),
+      find.text('This app can’t receive organizer updates yet.'),
       findsOneWidget,
     );
   });
 
-  testWidgets('About shows the installed version and opens draft email links', (
+  testWidgets(
+    'About shows the installed version and retains an explicit email action',
+    (tester) async {
+      PackageInfo.setMockInitialValues(
+        appName: 'Knudepunkt',
+        packageName: 'test.knudepunkt',
+        version: '2.1.0',
+        buildNumber: '24',
+        buildSignature: '',
+      );
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      final opened = <String>[];
+      final copied = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(launcher, (call) async {
+        expect(call.method, 'launch');
+        expect(call.arguments['useWebView'], isFalse);
+        opened.add(call.arguments['url'] as String);
+        return true;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add(call.arguments['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(launcher, null);
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+      });
+
+      await _openInfo(tester);
+      await _openAbout(tester);
+      final version = find.text('Version 2.1.0+24');
+      final title = tester.getTopLeft(find.text('Knudepunkt App'));
+      final rocket = tester.getRect(find.byIcon(Icons.rocket_launch_outlined));
+      expect(title.dx, greaterThan(rocket.right));
+      expect(title.dy, closeTo(rocket.top, 0.01));
+      expect(version, findsOneWidget);
+      expect(tester.getTopLeft(version).dx, title.dx);
+      expect(find.byKey(const Key('not-a-hero-logo')), findsOneWidget);
+      expect(find.text('app@notahero.dk'), findsNothing);
+      expect(find.byTooltip('Copy developer email'), findsNothing);
+      expect(find.text('Write feedback'), findsNothing);
+      final email = find.widgetWithText(FilledButton, 'Send feedback by email');
+      final button = tester.widget<FilledButton>(email);
+      expect(button.style?.backgroundColor?.resolve({})?.a, 1);
+      await _tap(tester, email);
+      expect(opened, [
+        'mailto:app@notahero.dk?subject=Feedback%20to%20Knud.app',
+      ]);
+      expect(copied, isEmpty);
+      expect(find.text('Knudepunkt App'), findsOneWidget);
+      expect(find.text('App feedback'), findsOneWidget);
+    },
+  );
+
+  testWidgets('downloaded files are managed from Settings, not More', (
     tester,
   ) async {
-    PackageInfo.setMockInitialValues(
-      appName: 'Knudepunkt',
-      packageName: 'test.knudepunkt',
-      version: '2.1.0',
-      buildNumber: '24',
-      buildSignature: '',
-    );
-    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
-    final opened = <String>[];
-    final copied = <String>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(launcher, (call) async {
-      expect(call.method, 'launch');
-      expect(call.arguments['useWebView'], isFalse);
-      opened.add(call.arguments['url'] as String);
-      return true;
-    });
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        copied.add(call.arguments['text'] as String);
-      }
-      return null;
-    });
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(launcher, null);
-      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
-    });
-
     await _openInfo(tester);
-    await _openAbout(tester);
-    expect(find.text('Version 2.1.0+24'), findsOneWidget);
-    expect(find.byKey(const Key('not-a-hero-logo')), findsOneWidget);
-    await _tap(tester, find.text('app@notahero.dk'));
-    await _tap(tester, find.byTooltip('Copy developer email'));
-    await _tap(tester, find.text('Give app feedback'));
-    expect(opened, [
-      'mailto:app@notahero.dk',
-      'mailto:app@notahero.dk?subject=Feedback%20to%20Knud.app',
-    ]);
-    expect(copied, ['app@notahero.dk']);
+    expect(find.text('What works offline'), findsNothing);
+    await _openDownloads(tester);
+    expect(find.widgetWithText(AppBar, 'Offline downloads'), findsOneWidget);
+    expect(find.text('Offline status'), findsOneWidget);
+    expect(find.text('Not saved for offline use.'), findsOneWidget);
+    expect(find.textContaining('Total book file size: 0 B.'), findsOneWidget);
+    expect(find.text('No downloaded files yet.'), findsOneWidget);
   });
 
-  testWidgets('Info reaches the shared offline checklist and opens settings', (
-    tester,
-  ) async {
-    await _openInfo(tester);
-    await _tap(tester, find.text('What works offline'));
-    expect(find.widgetWithText(AppBar, 'What works offline'), findsOneWidget);
-    expect(find.text('Programme & My schedule'), findsOneWidget);
-    expect(find.text('Available offline'), findsNothing);
-    expect(find.text('First launch offline'), findsNothing);
-    await _tap(tester, find.text('Venue & room maps'));
-    expect(find.byType(VenueMapsScreen), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    await _tap(tester, find.byKey(const Key('info-settings')));
-    expect(find.text('Appearance & accessibility'), findsOneWidget);
-  });
-
-  testWidgets('Info and the checklist fit a dark narrow screen at 200% text', (
+  testWidgets('Info and Downloads fit a dark narrow screen at 200% text', (
     tester,
   ) async {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
@@ -263,23 +322,15 @@ void main() {
     expect(tester.takeException(), isNull);
     await _openAbout(tester);
     final listScroll = find.byType(Scrollable).first;
-    final feedback = find.text('Give app feedback');
+    final feedback = find.text('Send feedback by email');
     await tester.scrollUntilVisible(feedback, 140, scrollable: listScroll);
     await tester.pumpAndSettle();
     expect(feedback.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    final offline = find.text('What works offline');
-    await tester.scrollUntilVisible(
-      offline,
-      -140,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await _tap(tester, offline);
-    expect(find.widgetWithText(AppBar, 'What works offline'), findsOneWidget);
+    await _openDownloads(tester);
+    expect(find.widgetWithText(AppBar, 'Offline downloads'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -291,65 +342,9 @@ void main() {
     final topic = find.byType(ListView);
     expect(tester.getSize(topic).width, lessThanOrEqualTo(720));
     expect(tester.getCenter(topic).dx, 720);
-    expect(find.textContaining('offer support'), findsOneWidget);
+    expect(find.textContaining('offer emotional support'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-    'offline programme keeps its ready copy and can retry a refresh',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(430, 1000));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      var pending = Completer<List<Activity>>();
-      final controller = ProgrammeController(
-        const [],
-        _Store(),
-        {},
-        refreshProgramme: () => pending.future,
-        cacheTimestamp: () => DateTime.utc(2027, 3, 5),
-      );
-      addTearDown(controller.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: OfflineStatusScreen(controller: controller),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final ready = find.text(
-        'Uses the programme on this device and your saved stars.',
-      );
-      final refresh = find.widgetWithText(OutlinedButton, 'Refresh');
-      expect(ready, findsWidgets);
-      expect(tester.widget<OutlinedButton>(refresh).onPressed, isNotNull);
-      final prior = controller.lastOnlineRefreshAt;
-      expect(prior, DateTime.utc(2027, 3, 5));
-      await tester.tap(refresh);
-      await tester.pump();
-      expect(tester.widget<OutlinedButton>(refresh).onPressed, isNull);
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      pending.completeError(StateError('simulated unavailable connection'));
-      await tester.pump();
-      await tester.pumpAndSettle();
-      expect(controller.loadFailed, isTrue);
-      expect(controller.lastOnlineRefreshAt, prior);
-      expect(ready, findsWidgets);
-      expect(
-        find.text('Could not refresh the programme. Showing the saved copy.'),
-        findsOneWidget,
-      );
-      expect(tester.widget<OutlinedButton>(refresh).onPressed, isNotNull);
-
-      pending = Completer<List<Activity>>();
-      await tester.tap(refresh);
-      pending.complete(const []);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Could not refresh'), findsNothing);
-      expect(controller.lastOnlineRefreshAt, isNot(prior));
-      expect(ready, findsWidgets);
-    },
-  );
 }
 
 Future<void> _openInfo(
@@ -367,7 +362,7 @@ Future<void> _openInfo(
   await tester.pumpAndSettle();
 }
 
-Future<void> _openAbout(WidgetTester tester) async {
+Future<void> _openDownloads(WidgetTester tester) async {
   final settings = find.byKey(const Key('info-settings'));
   await tester.scrollUntilVisible(
     settings,
@@ -375,7 +370,17 @@ Future<void> _openAbout(WidgetTester tester) async {
     scrollable: find.byType(Scrollable).first,
   );
   await _tap(tester, settings);
-  final about = find.text('About Knudepunkt');
+  final downloads = find.text('Offline downloads');
+  await tester.scrollUntilVisible(
+    downloads,
+    140,
+    scrollable: find.byType(Scrollable).first,
+  );
+  await _tap(tester, downloads);
+}
+
+Future<void> _openAbout(WidgetTester tester) async {
+  final about = find.byKey(const Key('info-about'));
   await tester.scrollUntilVisible(
     about,
     140,

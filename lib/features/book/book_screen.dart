@@ -2,14 +2,23 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'book_download_policy.dart';
 import 'book_reading_store.dart';
 import 'book_updates.dart';
 import 'epub_book.dart';
 
 class BookScreen extends StatefulWidget {
-  const BookScreen({super.key, this.preview, this.readingStore});
+  const BookScreen({
+    super.key,
+    this.preview,
+    this.readingStore,
+    this.updates,
+    this.allowMobileDownloads = false,
+    this.checkDownloadConnection = checkBookDownloadConnection,
+  });
 
   static const previewEnabled = bool.fromEnvironment(
     'KP_BOOK_PREVIEW',
@@ -19,16 +28,24 @@ class BookScreen extends StatefulWidget {
   /// Tests can exercise both the unpublished and preview branches.
   final bool? preview;
   final BookReadingStore? readingStore;
+  final BookUpdates? updates;
+  final bool allowMobileDownloads;
+  final Future<BookDownloadConnection> Function() checkDownloadConnection;
+
+  static BookUpdates? configuredPreviewUpdates({bool? preview}) {
+    const manifestUrl = String.fromEnvironment('KP_BOOK_MANIFEST_URL');
+    return (preview ?? previewEnabled) && manifestUrl.isNotEmpty
+        ? BookUpdates(Uri.tryParse(manifestUrl))
+        : null;
+  }
 
   @override
   State<BookScreen> createState() => _BookScreenState();
 }
 
-enum _BookStatus { current, checkFailed, updated, updateFailed }
+enum _BookStatus { current, checkFailed, updated, updateFailed, offline }
 
 class _BookScreenState extends State<BookScreen> {
-  static const _manifestUrl = String.fromEnvironment('KP_BOOK_MANIFEST_URL');
-
   final _reading = _ReadingState();
   late final BookReadingStore _readingStore;
   Future<void>? _readingWrites;
@@ -44,9 +61,9 @@ class _BookScreenState extends State<BookScreen> {
   void initState() {
     super.initState();
     _readingStore = widget.readingStore ?? createBookReadingStore();
-    _updates = _preview && _manifestUrl.isNotEmpty
-        ? BookUpdates(Uri.tryParse(_manifestUrl))
-        : null;
+    _updates =
+        widget.updates ??
+        BookScreen.configuredPreviewUpdates(preview: _preview);
     if (_preview) _book = _load();
   }
 
@@ -102,6 +119,24 @@ class _BookScreenState extends State<BookScreen> {
       _message = null;
     });
     try {
+      final connection = await widget.checkDownloadConnection();
+      if (!mounted) return;
+      final decision = bookDownloadDecision(
+        connection,
+        allowMobileDownloads: widget.allowMobileDownloads,
+        manual: true,
+      );
+      switch (decision) {
+        case BookDownloadDecision.offline:
+          setState(() => _message = _BookStatus.offline);
+          return;
+        case BookDownloadDecision.defer:
+          return;
+        case BookDownloadDecision.confirm:
+          if (!await _confirmDownloadOnce() || !mounted) return;
+        case BookDownloadDecision.allow:
+          break;
+      }
       final edition = await _updates!.download(revision);
       if (!mounted) return;
       setState(() {
@@ -119,6 +154,30 @@ class _BookScreenState extends State<BookScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<bool> _confirmDownloadOnce() async {
+    final s = AppLocalizations.of(context)!;
+    final material = MaterialLocalizations.of(context);
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: Text(s.bookDownloadMobileTitle),
+            content: Text(s.bookDownloadMobileMessage),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(material.cancelButtonLabel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(s.bookDownloadOnce),
+              ),
+            ],
+          ),
+        ) ??
+        false;
   }
 
   void _saveReading(BookEdition edition) {
@@ -154,36 +213,10 @@ class _BookScreenState extends State<BookScreen> {
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 14),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerLow,
-              border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _preview
-                      ? strings.bookDigitalPreview.toUpperCase()
-                      : strings.mainEvent.toUpperCase(),
-                  style: _mono(theme, scheme.primary),
-                ),
-                const SizedBox(height: 4),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    strings.bookTitle,
-                    style: theme.textTheme.headlineMedium,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          child: ConferencePageHeader(title: strings.bookTitle),
         ),
         if (_preview)
           SliverToBoxAdapter(
@@ -429,6 +462,7 @@ class _BookScreenState extends State<BookScreen> {
                     _BookStatus.checkFailed => strings.bookCheckFailed,
                     _BookStatus.updated => strings.bookUpdated,
                     _BookStatus.updateFailed => strings.bookUpdateFailed,
+                    _BookStatus.offline => strings.bookDownloadNoConnection,
                   }),
                 ),
               ),

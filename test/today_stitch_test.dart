@@ -27,9 +27,8 @@ void main() {
             edition: _edition,
             controller: controller,
             now: () => DateTime.utc(2027, 3, 3, 9),
-            onProgramme: () => taps.add('programme'),
-            onSavedProgramme: () {},
-            onMap: () {},
+            onAboutApp: () => taps.add('about'),
+            onDismissNews: taps.add,
             onUpdates: () => taps.add('updates'),
           ),
         ),
@@ -38,6 +37,20 @@ void main() {
       expect(find.text('Going on now'), findsOneWidget);
       expect(find.text('Nothing is going on right now.'), findsOneWidget);
       expect(find.text('Coming up'), findsOneWidget);
+      final nowY = tester.getTopLeft(find.text('Going on now')).dy;
+      for (final shortcut in [
+        find.text('Browse program'),
+        find.byKey(const Key('today-schedule-shortcut')),
+        find.byKey(const Key('today-map-shortcut')),
+      ]) {
+        expect(shortcut, findsNothing);
+      }
+      expect(find.textContaining('Star activities to build'), findsNothing);
+      expect(
+        tester.getBottomLeft(find.byKey(const Key('today-news-about'))).dy,
+        lessThan(nowY),
+      );
+      expect(tester.getTopLeft(find.text('Coming up')).dy, greaterThan(nowY));
       const surfaces = ['today-now-surface', 'today-upcoming-surface'];
       for (final name in surfaces) {
         final finder = find.byKey(Key(name));
@@ -59,8 +72,8 @@ void main() {
       expect(find.byType(ProgrammeActivityRow), findsNothing);
       expect(find.text('Prepare for the trip'), findsNothing);
       await tester.tap(find.byTooltip('Event updates'));
-      await tester.tap(find.text('Browse programme'));
-      expect(taps, ['updates', 'programme']);
+      await tester.tap(find.byKey(const Key('today-news-about')));
+      expect(taps, ['updates', 'about']);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
@@ -81,9 +94,6 @@ void main() {
           edition: _edition,
           controller: controller,
           now: () => DateTime.utc(2027, 3, 7, 23),
-          onProgramme: () {},
-          onSavedProgramme: () {},
-          onMap: () {},
         ),
       ),
     );
@@ -95,14 +105,15 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('shortcuts stay separate and usable at large text', (
+  testWidgets('welcome card actions fit narrow light and wide dark layouts', (
     tester,
   ) async {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final controller = ProgrammeController([], _Store(), {});
     addTearDown(controller.dispose);
-    String? opened;
+    String? dismissed;
+    bool opened = false;
     for (final (width, large) in [(320.0, true), (920.0, false)]) {
       await tester.binding.setSurfaceSize(Size(width, 1240));
       tester.platformDispatcher.textScaleFactorTestValue = large ? 2 : 1;
@@ -112,31 +123,37 @@ void main() {
             edition: _edition,
             controller: controller,
             now: () => DateTime.utc(2027, 3, 3, 9),
-            onProgramme: () => opened = 'programme',
-            onSavedProgramme: () => opened = 'saved',
-            onMap: () => opened = 'map',
+            onAboutApp: () => opened = true,
+            onDismissNews: (id) => dismissed = id,
           ),
+          dark: !large,
         ),
       );
       await tester.pumpAndSettle();
-      final schedule = find.byKey(const Key('today-schedule-shortcut'));
-      final map = find.byKey(const Key('today-map-shortcut'));
-      final savedRect = tester.getRect(schedule);
-      final mapRect = tester.getRect(map);
-      if (large) {
-        expect(savedRect.bottom, lessThan(mapRect.top));
-      } else {
-        expect(savedRect.top, mapRect.top);
-        expect(savedRect.right, lessThan(mapRect.left));
-      }
-      await tester.ensureVisible(schedule);
+      final close = find.byTooltip('Dismiss news');
+      final title = find.text('Thanks for using the app!');
+      final foreground = tester.widget<Text>(title).style!.color!;
+      final surface = tester
+          .widget<Card>(find.ancestor(of: title, matching: find.byType(Card)))
+          .color!;
+      final (light, dark) = large
+          ? (surface, foreground)
+          : (foreground, surface);
+      expect(
+        (light.computeLuminance() + .05) / (dark.computeLuminance() + .05),
+        greaterThanOrEqualTo(4.5),
+      );
+      final about = find.byKey(const Key('today-news-about'));
+      expect(find.text('App note'), findsOneWidget);
+      expect(tester.getRect(about).height, greaterThanOrEqualTo(48));
+      expect(tester.getRect(close).width, greaterThanOrEqualTo(48));
+      expect(tester.getRect(close).height, greaterThanOrEqualTo(48));
+      await tester.tap(close.hitTestable());
+      expect(dismissed, 'welcome:kp-2027:v1');
+      await tester.ensureVisible(about);
       await tester.pumpAndSettle();
-      await tester.tap(schedule.hitTestable());
-      expect(opened, 'saved');
-      await tester.ensureVisible(map);
-      await tester.pumpAndSettle();
-      await tester.tap(map.hitTestable());
-      expect(opened, 'map');
+      await tester.tap(about.hitTestable());
+      expect(opened, isTrue);
       expect(tester.takeException(), isNull);
     }
     await tester.pumpWidget(const SizedBox.shrink());
@@ -172,9 +189,6 @@ void main() {
           edition: _edition,
           controller: controller,
           now: () => DateTime.utc(2027, 3, 5, 9, 30),
-          onProgramme: () {},
-          onSavedProgramme: () {},
-          onMap: () {},
         ),
         dark: true,
       ),
@@ -217,10 +231,7 @@ void main() {
       lessThan(_y(tester, 'Halfway through')),
     );
     expect(_y(tester, 'Starts right now'), lessThan(_y(tester, 'Coming up')));
-    expect(
-      _y(tester, 'Next hour last'),
-      lessThan(_y(tester, 'Browse programme')),
-    );
+    expect(_y(tester, 'Going on now'), lessThan(_y(tester, 'Next hour last')));
     final halfway = _row('Halfway through');
     final fill = find.descendant(
       of: halfway,
@@ -251,7 +262,7 @@ void main() {
     await tester.tap(find.text('Halfway through'));
     await tester.pumpAndSettle();
     expect(find.text('Test description.'), findsOneWidget);
-    expect(find.byTooltip('Remove from My schedule'), findsOneWidget);
+    expect(find.byTooltip('Remove from My Schedule'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -272,14 +283,7 @@ void main() {
     var now = DateTime.utc(2027, 3, 5, 9, 59, 57);
     await tester.pumpWidget(
       _app(
-        TodayScreen(
-          edition: _edition,
-          controller: controller,
-          now: () => now,
-          onProgramme: () {},
-          onSavedProgramme: () {},
-          onMap: () {},
-        ),
+        TodayScreen(edition: _edition, controller: controller, now: () => now),
       ),
     );
     expect(find.text('Finishes at eleven'), findsOneWidget);
@@ -311,9 +315,6 @@ void main() {
           edition: _edition,
           controller: controller,
           now: () => DateTime.utc(2027, 3, 5, 9, 30),
-          onProgramme: () {},
-          onSavedProgramme: () {},
-          onMap: () {},
         ),
       ),
     );
@@ -329,10 +330,17 @@ void main() {
     await controller.refresh();
     await tester.pumpAndSettle();
     expect(
-      find.text('Could not refresh the programme. Showing the saved copy.'),
+      find.text('Could not refresh the program. Showing the saved copy.'),
       findsOneWidget,
     );
     expect(find.text('Retained activity'), findsOneWidget);
+    expect(find.text('What works offline'), findsNothing);
+    expect(
+      tester
+          .widget<TextButton>(find.widgetWithText(TextButton, 'Try again'))
+          .onPressed,
+      isNotNull,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -362,8 +370,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final refresh = find.byTooltip('Refresh programme');
-      final label = find.text('Event local time');
+      final refresh = find.byTooltip('Refresh program');
+      expect(find.text('Event local time'), findsNothing);
+      final label = find.text('Last updated');
+      final stamp = find.byKey(const Key('programme-last-fetch'));
+      expect(
+        tester.getTopLeft(stamp).dy,
+        greaterThan(tester.getTopLeft(label).dy),
+      );
       final group = find.byKey(const Key('programme-header-clock-controls'));
       expect(tester.getRect(group).right, closeTo(width - 16, .01));
       expect(tester.getRect(refresh).right, closeTo(width - 16, 4.01));

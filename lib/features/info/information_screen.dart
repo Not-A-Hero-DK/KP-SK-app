@@ -1,16 +1,18 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
+import '../../app/guide_header_style.dart';
 import '../../l10n/generated/app_localizations.dart';
-import '../book/book_screen.dart';
-import '../programme/programme.dart';
+import '../notifications/push_notifications.dart';
 import '../venue/venue_maps_screen.dart';
 
-part 'offline_status_screen.dart';
 part 'guide_components.dart';
 part 'guide_topics.dart';
 part 'travel_nearby_screen.dart';
@@ -43,35 +45,40 @@ Future<String?> _loadInstalledAppVersion() async {
   }
 }
 
-Uri _developerMail({bool feedback = false}) => Uri(
+Uri _developerFeedbackEmail() => Uri(
   scheme: 'mailto',
   path: _developerEmail,
-  // Mail clients expect %20, not the plus signs generated for HTTP forms.
-  query: feedback ? 'subject=${Uri.encodeComponent(_feedbackSubject)}' : null,
+  // Mail clients expect %20 rather than the plus signs generated for HTTP forms.
+  query: 'subject=${Uri.encodeComponent(_feedbackSubject)}',
 );
 
 class InformationScreen extends StatelessWidget {
   const InformationScreen({
     super.key,
     required this.onSettings,
-    required this.onOffline,
     this.onShareContact,
     this.onSavedContacts,
   });
 
   final VoidCallback onSettings;
-  final VoidCallback onOffline;
   final VoidCallback? onShareContact;
   final VoidCallback? onSavedContacts;
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
-    final topics = _guideTopics(s);
     return ListView(
       key: const PageStorageKey('info'),
       children: [
-        _GuideHeader(title: s.info),
+        ConferencePageHeader(
+          title: s.info,
+          titleKey: const Key('more-heading'),
+          trailing: EventUpdatesBell(
+            key: const Key('more-event-updates'),
+            foreground: guideHeaderBrandOf(context).white,
+            onPressed: () => openEventUpdates(context),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
           child: Column(
@@ -80,25 +87,8 @@ class InformationScreen extends StatelessWidget {
               _SafetyBanner(
                 title: s.guideSafetyOnSite,
                 entries: [
-                  _topicEntry(
-                    context,
-                    _Topic(
-                      s.guideSafetyHosts,
-                      Icons.health_and_safety_outlined,
-                      s.guideSafetyHostsDetails,
-                      _safetySource,
-                      email: _safetyEmail,
-                    ),
-                  ),
-                  _topicEntry(
-                    context,
-                    _Topic(
-                      s.guideQuietSpaces,
-                      Icons.volume_off_outlined,
-                      s.guideQuietSpacesDetails,
-                      null,
-                    ),
-                  ),
+                  _topicEntry(context, _GuideTopic.safetyHosts),
+                  _topicEntry(context, _GuideTopic.quietSpaces),
                 ],
               ),
               const SizedBox(height: 16),
@@ -115,13 +105,8 @@ class InformationScreen extends StatelessWidget {
                     s.travelNearby,
                     onTap: () => _open(context, const _TravelNearbyScreen()),
                   ),
-                  _topicEntry(context, topics[1]),
-                  _topicEntry(context, topics[0]),
-                  _Entry(
-                    Icons.offline_pin_outlined,
-                    s.offlineGuideTitle,
-                    onTap: onOffline,
-                  ),
+                  _topicEntry(context, _GuideTopic.accessibility),
+                  _topicEntry(context, _GuideTopic.meals),
                 ],
               ),
               if (onShareContact != null || onSavedContacts != null) ...[
@@ -164,15 +149,20 @@ class InformationScreen extends StatelessWidget {
               _EntryGroup(
                 entries: [
                   _Entry(
-                    Icons.notifications_none,
-                    s.guideEventUpdates,
-                    onTap: () => openEventUpdates(context),
-                  ),
-                  _Entry(
                     Icons.settings_outlined,
                     s.settings,
                     onTap: onSettings,
                     key: const Key('info-settings'),
+                  ),
+                  _Entry(
+                    Icons.info_outline,
+                    s.guideAbout,
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const AboutConferenceScreen(),
+                      ),
+                    ),
+                    key: const Key('info-about'),
                   ),
                 ],
               ),

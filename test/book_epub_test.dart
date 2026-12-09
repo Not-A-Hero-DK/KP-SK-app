@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kp_sk_app/app/edition.dart';
+import 'package:kp_sk_app/features/book/book_download_policy.dart';
 import 'package:kp_sk_app/features/book/book_reading_store.dart';
 import 'package:kp_sk_app/features/book/book_screen.dart';
 import 'package:kp_sk_app/features/book/book_updates.dart';
@@ -70,6 +71,12 @@ void main() {
       await expectLater(updates.download(third), throwsFormatException);
       final fresh = BookUpdates(manifest, cache: cache, client: client);
       expect((await fresh.loadOffline())?.revision, 2);
+      final stored = (await fresh.downloads()).single;
+      expect(stored.revision, 2);
+      expect(stored.bytes, fixture.lengthInBytes);
+      await fresh.removeDownload(stored);
+      expect(await fresh.downloads(), isEmpty);
+      expect(await fresh.loadOffline(), isNull);
     },
   );
 
@@ -93,6 +100,151 @@ void main() {
     );
     expect(await cache.read(), isNull);
   });
+
+  for (final (label, connection, allowed, ask) in [
+    (
+      'mobile with the default preference',
+      BookDownloadConnection.mobile,
+      false,
+      true,
+    ),
+    (
+      'unknown with the default preference',
+      BookDownloadConnection.unknown,
+      false,
+      true,
+    ),
+    ('mobile with explicit opt-in', BookDownloadConnection.mobile, true, false),
+    (
+      'Wi-Fi with the default preference',
+      BookDownloadConnection.wifi,
+      false,
+      false,
+    ),
+    (
+      'offline even with explicit opt-in',
+      BookDownloadConnection.offline,
+      true,
+      false,
+    ),
+  ]) {
+    testWidgets('manual EPUB update on $label obeys the download policy', (
+      tester,
+    ) async {
+      final cache = _MemoryCache();
+      var bookRequests = 0;
+      final digest = sha256.convert(fixture).toString();
+      final client = MockClient((request) async {
+        if (request.url == manifest) {
+          return http.Response(
+            jsonEncode({
+              'schema': 1,
+              'revision': 2,
+              'url': 'revision.epub',
+              'bytes': fixture.lengthInBytes,
+              'sha256': digest,
+            }),
+            200,
+          );
+        }
+        bookRequests++;
+        return http.Response.bytes(fixture, 200);
+      });
+      addTearDown(client.close);
+
+      Future<void> waitForText(String value) async {
+        for (
+          var attempt = 0;
+          attempt < 30 && find.text(value).evaluate().isEmpty;
+          attempt++
+        ) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await tester.pump();
+        }
+      }
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: const [Locale('en')],
+            home: Scaffold(
+              body: BookScreen(
+                preview: true,
+                readingStore: _MemoryReadingStore(),
+                updates: BookUpdates(manifest, cache: cache, client: client),
+                allowMobileDownloads: allowed,
+                checkDownloadConnection: () async => connection,
+              ),
+            ),
+          ),
+        );
+        await waitForText('Check for updates');
+      });
+      final check = find.text('Check for updates');
+      await tester.ensureVisible(check);
+      await tester.runAsync(() async {
+        await tester.tap(check);
+        await tester.pump();
+        await waitForText('Test revision v2 available');
+      });
+      await tester.pumpAndSettle();
+      final update = find.text('Update');
+      final warning = find.text('Download without Wi-Fi?');
+      expect(
+        bookRequests,
+        0,
+        reason: 'the manifest does not download the book',
+      );
+      await tester.ensureVisible(update);
+
+      if (connection == BookDownloadConnection.offline) {
+        await tester.tap(update);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No connection. Get online and try again.'),
+          findsOneWidget,
+        );
+        expect(warning, findsNothing);
+        expect(bookRequests, 0);
+        return;
+      }
+
+      if (ask) {
+        await tester.tap(update);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(warning, findsOneWidget);
+        expect(
+          bookRequests,
+          0,
+          reason: 'an unanswered prompt cannot start transport',
+        );
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(bookRequests, 0);
+        expect(await cache.downloads(), isEmpty);
+        await tester.tap(update);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          warning,
+          findsOneWidget,
+          reason: 'cancel does not change Settings',
+        );
+      }
+
+      await tester.runAsync(() async {
+        await tester.tap(ask ? find.text('Download once') : update);
+        await tester.pump();
+        await waitForText('Updated and saved for offline reading.');
+      });
+      await tester.pumpAndSettle();
+      expect(warning, findsNothing);
+      expect(bookRequests, 1);
+      expect((await cache.downloads()).single.bytes, fixture.lengthInBytes);
+    });
+  }
 
   testWidgets('a normal Book release does not read or present the fixture', (
     tester,
@@ -294,6 +446,20 @@ class _MemoryCache implements BookPreviewCache {
 
   @override
   Future<(int, String, Uint8List)?> read() async => _book;
+
+  @override
+  Future<List<BookDownload>> downloads() async => [
+    if (_book case (final revision, final hash, final bytes))
+      (revision: revision, sha256Hex: hash, bytes: bytes.length),
+  ];
+
+  @override
+  Future<void> remove(BookDownload download) async {
+    if (_book case (final revision, final hash, _)
+        when revision == download.revision && hash == download.sha256Hex) {
+      _book = null;
+    }
+  }
 
   @override
   Future<void> write(int revision, String sha256Hex, Uint8List bytes) async {

@@ -8,8 +8,13 @@ is saved until the user saves in the editor. Android and iOS 17+ do not request
 app-wide calendar access for the editor; iOS 16 and earlier may request access.
 No Google API, Google sign-in or KP server-side calendar endpoint is used.
 
-**Settings → Export entire programme** confirms the scheduled session count
-before requesting calendar access. Android lists visible writable calendars
+**Program → My Schedule → Export My Schedule** opens a dedicated review of
+eligible occurrences from saved activities, without requiring My KP sign-in.
+Occurrences are grouped by event-local day and initially selected. Checking or
+clearing rows affects only this export, not favourites. Duplicate feed
+occurrences are shown once and cancelled or empty selections export nothing.
+The final confirmation uses the selected count and precedes any request for
+calendar access. Android lists visible writable calendars
 using their names and account labels, never their existing events, and writes
 the batch only to the calendar the user chooses. iOS 17+ requests write-only
 access and uses the user's default calendar. Older iOS versions use the legacy
@@ -33,4 +38,8 @@ add/cancel for one event, choosing a calendar for a small published programme,
 declining bulk permission, and sharing the fallback file. On iOS check the
 native event editor and the write-only prompt/default-calendar destination.
 Check an event against programme time after changing the phone's time zone.
-Then verify Settings reports no scheduled sessions when the feed is empty.
+At 320 logical pixels with large text, verify the review wraps long titles,
+the selection count and action remain available, and zero selection disables
+export. Confirm that cancelling leaves favourites intact and exporting a
+subset writes only those occurrences. Verify that My Schedule reports no
+eligible sessions if the saved schedule is empty or the feed is unpublished.

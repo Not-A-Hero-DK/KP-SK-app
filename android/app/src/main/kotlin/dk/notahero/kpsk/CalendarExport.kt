@@ -1,4 +1,4 @@
-package com.example.kp_sk_app
+package dk.notahero.kpsk
 
 import android.Manifest
 import android.app.Activity

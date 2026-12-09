@@ -13,16 +13,19 @@ const _onSiteFaq = <(String, String)>[
   ),
   (
     'Are pets allowed?',
-    'Service animals only. Let Participant Support know beforehand.',
+    'Please leave pets at home. If you’re bringing a service animal, let Participant Support know before you arrive.',
   ),
   (
     'What is the Saturday party theme?',
     'Spaceship Knudepunkt celebrates hopeful science fiction.',
   ),
-  ('Where can I drink alcohol I brought?', 'Only in the apartments.'),
+  (
+    'Can I bring my own alcohol?',
+    'Yes. If you bring your own drinks, please only drink them in the apartments.',
+  ),
   (
     'Can I use the pool?',
-    'Yes, alongside the public. Pay separately at the pool entrance.',
+    'Yes. The pool is open to participants and the public during Knudepunkt. Admission is not included in your ticket, so you can pay at the pool entrance.',
   ),
   (
     'Will there be coffee at night?',
@@ -34,7 +37,7 @@ const _stayFaq = <(String, String)>[
   ('Can I get a single room?', 'Single rooms are not available.'),
   (
     'Can I choose a roommate?',
-    'Both people must request each other when signing up.',
+    'Yes. Ask the person you’d like to share with to list you on their sign-up, and list them on yours.',
   ),
   (
     'Can I pitch a tent?',
@@ -54,7 +57,7 @@ const _ticketFaq = <(String, String)>[
   ),
   (
     'Can I get a refund or transfer my ticket?',
-    'No refunds. For resale, check the official ticket transfer rules and deadline.',
+    'We can’t offer refunds, but you can resell your ticket if you can no longer join us. Check the official registration page for the deadline and how to let the organisers know.',
   ),
   (
     'Can I support the event?',

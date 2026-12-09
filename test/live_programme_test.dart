@@ -16,7 +16,7 @@ void main() {
         ConferenceApp(store: _Favourites(), backend: backend),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Browse programme'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
       await tester.pumpAndSettle();
 
       expect(
@@ -34,7 +34,7 @@ void main() {
       );
 
       backend.schedulePublished = true;
-      await tester.tap(find.byTooltip('Refresh programme'));
+      await tester.tap(find.byTooltip('Refresh program'));
       await tester.pumpAndSettle();
       expect(
         find.text('The schedule has not been published yet.'),
@@ -46,7 +46,7 @@ void main() {
       );
 
       backend.includesSessions = true;
-      await tester.tap(find.byTooltip('Refresh programme'));
+      await tester.tap(find.byTooltip('Refresh program'));
       await tester.pumpAndSettle();
       expect(
         find.text('No session times or rooms have been published.'),
@@ -76,7 +76,7 @@ void main() {
       await tester.pumpAndSettle();
       final listScroll = find
           .descendant(
-            of: find.byType(ListView),
+            of: find.byKey(const PageStorageKey('programme-timetable')),
             matching: find.byType(Scrollable),
           )
           .first;
@@ -128,7 +128,7 @@ void main() {
           find.widgetWithText(TextFormField, 'Password'),
           'fixture',
         );
-        await tester.tap(find.text('Sign in to My KP'));
+        await tester.tap(find.byKey(const Key('my-kp-sign-in')));
         await tester.pumpAndSettle();
       }
 
@@ -155,7 +155,7 @@ void main() {
       expect(find.text('Programme entry'), findsNothing);
       expect(find.text('Registered workshop'), findsNothing);
 
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
+      await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
       await tester.pumpAndSettle();
       expect(find.text('Programme entry'), findsOneWidget);
     },
@@ -172,7 +172,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Browse programme'));
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
     expect(find.text('Programme entry'), findsOneWidget);
     expect(find.textContaining('No published session times'), findsOneWidget);
@@ -200,7 +200,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'test-password',
     );
-    await tester.tap(find.text('Sign in to My KP'));
+    await tester.tap(find.byKey(const Key('my-kp-sign-in')));
     await tester.pumpAndSettle();
     expect(backend.signedIn, isTrue);
     expect(find.text('My draft'), findsOneWidget);
@@ -215,10 +215,10 @@ void main() {
     expect(find.text('Standard ticket'), findsNothing);
     expect(find.text('Book order'), findsNothing);
 
-    expect(find.text('My schedule (1 saved)'), findsNothing);
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Programme'));
+    expect(find.text('My Schedule (1 saved)'), findsNothing);
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('My schedule (1)'));
+    await tester.tap(find.text('My Schedule (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Programme entry'), findsOneWidget);
     await tester.tap(

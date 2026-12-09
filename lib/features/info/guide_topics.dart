@@ -1,44 +1,33 @@
 part of 'information_screen.dart';
 
-enum _OfflineTopic { meals, accessibility }
+enum _GuideTopic { meals, accessibility, safetyHosts, quietSpaces }
 
-class _Topic {
-  const _Topic(
-    this.title,
-    this.icon,
-    this.details,
-    this.source, {
-    this.email,
-    this.offline,
-  });
-
-  final String title;
-  final IconData icon;
-  final String details;
-  final String? source;
-  final String? email;
-  final _OfflineTopic? offline;
+_Entry _topicEntry(BuildContext context, _GuideTopic topic) {
+  final s = AppLocalizations.of(context)!;
+  final (title, icon, page) = switch (topic) {
+    _GuideTopic.meals => (
+      s.guideMeals,
+      Icons.restaurant_outlined,
+      const _OfflineGuideScreen(meals: true),
+    ),
+    _GuideTopic.accessibility => (
+      s.guideAccessibility,
+      Icons.accessible_forward,
+      const _OfflineGuideScreen(meals: false),
+    ),
+    _GuideTopic.safetyHosts => (
+      s.guideSafetyHosts,
+      Icons.health_and_safety_outlined,
+      const _SafetyHostsScreen(),
+    ),
+    _GuideTopic.quietSpaces => (
+      s.guideQuietSpaces,
+      Icons.volume_off_outlined,
+      const _QuietSpacesScreen(),
+    ),
+  };
+  return _Entry(icon, title, onTap: () => _open(context, page));
 }
-
-List<_Topic> _guideTopics(AppLocalizations s) => [
-  _Topic(
-    s.guideMeals,
-    Icons.restaurant_outlined,
-    s.guideMealsDetails,
-    _practicalSource,
-    offline: _OfflineTopic.meals,
-  ),
-  _Topic(
-    s.guideAccessibility,
-    Icons.accessible_forward,
-    s.guideAccessibilityDetails,
-    _practicalSource,
-    offline: _OfflineTopic.accessibility,
-  ),
-];
-
-_Entry _topicEntry(BuildContext context, _Topic topic) =>
-    _Entry(topic.icon, topic.title, onTap: () => _openTopic(context, topic));
 
 void _open(BuildContext context, Widget page) =>
     Navigator.of(context)
@@ -46,192 +35,253 @@ void _open(BuildContext context, Widget page) =>
 
 void _openMaps(BuildContext context) => _open(context, const VenueMapsScreen());
 
-void _openTopic(BuildContext context, _Topic topic) {
-  _open(
-    context,
-    topic.offline == null
-        ? _TopicScreen(topic: topic)
-        : _OfflineGuideScreen(topic: topic),
-  );
-}
+class _GuideDetailPage extends StatelessWidget {
+  const _GuideDetailPage({
+    required this.title,
+    required this.cards,
+    this.website,
+  });
 
-class _TopicScreen extends StatelessWidget {
-  const _TopicScreen({required this.topic});
-
-  final _Topic topic;
+  final String title;
+  final String? website;
+  final List<Widget> cards;
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
+    final brand = guideHeaderBrandOf(context);
     return Scaffold(
-      appBar: AppBar(
-        title: Text(topic.title),
-        backgroundColor: theme.colorScheme.surfaceContainerLow,
-      ),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-              children: [
-                Text(topic.details, style: theme.textTheme.bodyLarge),
-                const SizedBox(height: 20),
-                if (topic.email case final email?)
-                  _LinkLine(
-                    label: email,
-                    uri: Uri(scheme: 'mailto', path: email),
-                    copyLabel: s.guideCopyEmail,
-                    copyValue: email,
+      body: Column(
+        children: [
+          GuidePageHeader(
+            title: title,
+            trailing: website == null
+                ? null
+                : Tooltip(
+                    message: s.guideOfflineWebsite,
+                    child: TextButton.icon(
+                      key: const Key('offline-guide-official-website'),
+                      onPressed: () =>
+                          _launchGuideLink(context, Uri.parse(website!)),
+                      style: TextButton.styleFrom(
+                        foregroundColor: brand.white,
+                        minimumSize: const Size(48, 48),
+                      ),
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(s.contactWebsite),
+                    ),
                   ),
-                if (topic.source case final source?)
-                  _LinkLine(
-                    label: source == _safetySource
-                        ? s.guideSafetyPolicies
-                        : source,
-                    uri: Uri.parse(source),
-                    copyLabel: s.guideCopySource,
-                    copyValue: source,
+          ),
+          Expanded(
+            child: SafeArea(
+              top: false,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 720),
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                    itemCount: cards.length,
+                    itemBuilder: (_, index) => cards[index],
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
 class _OfflineGuideScreen extends StatelessWidget {
-  const _OfflineGuideScreen({required this.topic});
+  const _OfflineGuideScreen({required this.meals});
 
-  final _Topic topic;
+  final bool meals;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context)!;
+    return _GuideDetailPage(
+      title: meals ? s.guideMeals : s.guideAccessibility,
+      website: _practicalSource,
+      cards: meals
+          ? [
+              _MealSchedule(strings: s),
+              _OfflineGuideCard(
+                heading: s.guideOfflineDietaryTitle,
+                icon: Icons.eco_outlined,
+                paragraphs: [s.guideOfflineDietaryDetails],
+              ),
+              _OfflineGuideCard(
+                heading: s.guideOfflineVenueTitle,
+                icon: Icons.restaurant_outlined,
+                paragraphs: [s.guideOfflineVenueDetails],
+              ),
+            ]
+          : [
+              _OfflineGuideCard(
+                heading: s.guideOfflineMobilityTitle,
+                icon: Icons.accessible_forward,
+                paragraphs: [
+                  s.guideOfflineMobilityDetails,
+                  s.guideOfflineMobilityDistances,
+                ],
+              ),
+              _OfflineGuideCard(
+                heading: s.guideOfflineNoiseTitle,
+                icon: Icons.volume_off_outlined,
+                paragraphs: [s.guideOfflineNoiseDetails],
+              ),
+              _OfflineGuideCard(
+                heading: s.guideOfflineVenueTitle,
+                icon: Icons.restaurant_outlined,
+                paragraphs: [
+                  s.guideOfflineVenueDetails,
+                  s.guideOfflineSobrietyDetails,
+                ],
+              ),
+              _OfflineGuideCard(
+                heading: s.guideOfflineShowersTitle,
+                icon: Icons.shower_outlined,
+                paragraphs: [s.guideOfflineShowersDetails],
+              ),
+              _OfflineGuideCard(
+                heading: s.guideOfflineAccessQuestionsTitle,
+                icon: Icons.help_outline,
+                paragraphs: [s.guideOfflineAccessQuestionsDetails],
+                child: _mailLink(context, _organiserEmail),
+              ),
+            ],
+    );
+  }
+}
+
+const _guideActionSize = Size(48, 48);
+
+ButtonStyle _guidePrimaryActionStyle(BuildContext context) {
+  final colors = Theme.of(context).colorScheme;
+  final brand = guideHeaderBrandOf(context);
+  return FilledButton.styleFrom(
+    backgroundColor: colors.brightness == Brightness.dark
+        ? brand.blue
+        : brand.navy,
+    foregroundColor: brand.white,
+    minimumSize: _guideActionSize,
+  );
+}
+
+// Offline summary of the official safety guidance at _safetySource.
+// Locations and opening hours are intentionally omitted until confirmed.
+class _SafetyHostsScreen extends StatelessWidget {
+  const _SafetyHostsScreen();
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final colours = theme.colorScheme;
-    final meals = topic.offline == _OfflineTopic.meals;
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: colours.surfaceContainerLow,
-                border: Border(
-                  bottom: BorderSide(color: colours.outlineVariant),
-                ),
-              ),
-              child: Row(
+    return _GuideDetailPage(
+      title: s.guideSafetyHosts,
+      cards: [
+        _OfflineGuideCard(
+          heading: s.guideSafetyContactTitle,
+          icon: Icons.health_and_safety_outlined,
+          highlighted: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_safetyEmail, style: theme.textTheme.titleSmall),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  const BackButton(),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Semantics(
-                        header: true,
-                        child: Text(
-                          topic.title,
-                          style: theme.textTheme.titleLarge,
-                        ),
+                  FilledButton.icon(
+                    key: const Key('safety-contact-email'),
+                    style: _guidePrimaryActionStyle(context),
+                    onPressed: () => _launchGuideLink(
+                      context,
+                      Uri(scheme: 'mailto', path: _safetyEmail),
+                    ),
+                    icon: const Icon(Icons.mail_outline),
+                    label: Text(s.email),
+                  ),
+                  Tooltip(
+                    message: s.guideCopyEmail,
+                    child: OutlinedButton.icon(
+                      key: const Key('safety-contact-copy'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: _guideActionSize,
                       ),
+                      onPressed: () => _copyGuideValue(context, _safetyEmail),
+                      icon: const Icon(Icons.copy_outlined),
+                      label: Text(s.guideContactCopyAction),
                     ),
                   ),
-                  if (topic.source case final source?)
-                    IconButton(
-                      key: const Key('offline-guide-official-website'),
-                      tooltip: s.guideOfflineWebsite,
-                      onPressed: () =>
-                          _launchGuideLink(context, Uri.parse(source)),
-                      icon: const Icon(Icons.open_in_new),
-                    ),
-                  const SizedBox(width: 4),
                 ],
               ),
-            ),
-            Expanded(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-                    children: [
-                      Text(
-                        s.guideOfflineCheckUpdates,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colours.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      if (meals) ...[
-                        _MealSchedule(strings: s),
-                        const SizedBox(height: 12),
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineDietaryTitle,
-                          icon: Icons.eco_outlined,
-                          paragraphs: [s.guideOfflineDietaryDetails],
-                        ),
-                        const SizedBox(height: 12),
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineVenueTitle,
-                          icon: Icons.restaurant_outlined,
-                          paragraphs: [s.guideOfflineVenueDetails],
-                        ),
-                      ] else ...[
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineMobilityTitle,
-                          icon: Icons.accessible_forward,
-                          paragraphs: [
-                            s.guideOfflineMobilityDetails,
-                            s.guideOfflineMobilityDistances,
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineNoiseTitle,
-                          icon: Icons.volume_off_outlined,
-                          paragraphs: [s.guideOfflineNoiseDetails],
-                        ),
-                        const SizedBox(height: 12),
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineVenueTitle,
-                          icon: Icons.restaurant_outlined,
-                          paragraphs: [
-                            s.guideOfflineVenueDetails,
-                            s.guideOfflineSobrietyDetails,
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineShowersTitle,
-                          icon: Icons.shower_outlined,
-                          paragraphs: [s.guideOfflineShowersDetails],
-                        ),
-                        const SizedBox(height: 12),
-                        _OfflineGuideCard(
-                          heading: s.guideOfflineAccessQuestionsTitle,
-                          icon: Icons.help_outline,
-                          paragraphs: [s.guideOfflineAccessQuestionsDetails],
-                          child: _mailLink(context, _organiserEmail),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+        _OfflineGuideCard(
+          heading: s.guideSafetySupportTitle,
+          icon: Icons.favorite_border,
+          paragraphs: [s.guideSafetyHostsDetails, s.guideSafetyHostsBoundaries],
+        ),
+        _LinkLine(
+          label: s.guideSafetyPolicies,
+          uri: Uri.parse(_safetySource),
+          copyLabel: s.guideCopySource,
+          copyValue: _safetySource,
+        ),
+      ],
     );
   }
 }
 
-/// Factual offline snapshot of the organisers’ Travel and venue page,
-/// checked 2026-12-06. These are not test or live programme fixture times.
+class _QuietSpacesScreen extends StatelessWidget {
+  const _QuietSpacesScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppLocalizations.of(context)!;
+    return _GuideDetailPage(
+      title: s.guideQuietSpaces,
+      website: _practicalSource,
+      cards: [
+        _OfflineGuideCard(
+          heading: s.guideQuietLoungeTitle,
+          icon: Icons.volume_off_outlined,
+          highlighted: true,
+          paragraphs: [s.guideQuietSpacesDetails],
+        ),
+        _OfflineGuideCard(
+          heading: s.guideQuietSleepingTitle,
+          icon: Icons.bed_outlined,
+          paragraphs: [s.guideQuietSleepingDetails],
+        ),
+        _OfflineGuideCard(
+          heading: s.guideSafetySupportTitle,
+          icon: Icons.favorite_border,
+          paragraphs: [s.guideQuietSupportDetails],
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              key: const Key('quiet-spaces-safety-hosts'),
+              style: OutlinedButton.styleFrom(minimumSize: _guideActionSize),
+              onPressed: () => _open(context, const _SafetyHostsScreen()),
+              icon: const Icon(Icons.health_and_safety_outlined),
+              label: Text(s.guideSafetyHosts),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Factual offline snapshot of the organizers' Travel and venue page.
+/// These are not test or live program fixture times.
 class _MealSchedule extends StatelessWidget {
   const _MealSchedule({required this.strings});
 
@@ -239,50 +289,84 @@ class _MealSchedule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final times = [
-      (strings.guideOfflineBreakfast, '08:00–10:00'),
-      (strings.guideOfflineSundayBreakfast, '09:00–11:00'),
-      (strings.guideOfflineLunch, '12:00–14:00'),
-      (strings.guideOfflineDinner, '18:00–20:00'),
-    ];
+    final colors = Theme.of(context).colorScheme;
     return _OfflineGuideCard(
       heading: strings.guideOfflineMealSchedule,
       icon: Icons.schedule_outlined,
-      paragraphs: [strings.guideOfflineMealsTimeAndPlace],
+      highlighted: true,
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final (label, time) in times) ...[
-            Divider(height: 16, color: theme.colorScheme.outlineVariant),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final labelText = Text(
-                  label,
-                  style: theme.textTheme.titleSmall,
-                );
-                final timeText = Text(
-                  time,
-                  style: StitchType.mono(theme.textTheme.titleSmall),
-                );
-                if (constraints.maxWidth < 245 ||
-                    MediaQuery.textScalerOf(context).scale(14) > 20) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [labelText, const SizedBox(height: 4), timeText],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: labelText),
-                    const SizedBox(width: 12),
-                    timeText,
-                  ],
-                );
-              },
+          Divider(height: 16, color: colors.outlineVariant),
+          MergeSemantics(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _MealTimeRow(strings.guideOfflineBreakfast, '08:00–10:00'),
+                const SizedBox(height: 4),
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 12),
+                  child: _MealTimeRow(
+                    strings.guideMealsSunday,
+                    '09:00–11:00',
+                    secondary: true,
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
+          Divider(height: 16, color: colors.outlineVariant),
+          MergeSemantics(
+            child: _MealTimeRow(strings.guideOfflineLunch, '12:00–14:00'),
+          ),
+          Divider(height: 16, color: colors.outlineVariant),
+          MergeSemantics(
+            child: _MealTimeRow(strings.guideOfflineDinner, '18:00–20:00'),
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _MealTimeRow extends StatelessWidget {
+  const _MealTimeRow(this.label, this.time, {this.secondary = false});
+
+  final String label;
+  final String time;
+  final bool secondary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final labelText = Text(
+      label,
+      style: secondary
+          ? theme.textTheme.bodyMedium
+          : theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+    );
+    final timeText = Text(
+      time,
+      style: StitchType.mono(theme.textTheme.titleSmall),
+      textDirection: TextDirection.ltr,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 220 ||
+            MediaQuery.textScalerOf(context).scale(14) > 22) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [labelText, const SizedBox(height: 2), timeText],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: labelText),
+            const SizedBox(width: 12),
+            timeText,
+          ],
+        );
+      },
     );
   }
 }
@@ -291,19 +375,22 @@ class _OfflineGuideCard extends StatelessWidget {
   const _OfflineGuideCard({
     required this.heading,
     required this.icon,
-    required this.paragraphs,
+    this.paragraphs = const [],
     this.child,
+    this.highlighted = false,
   });
 
   final String heading;
   final IconData icon;
   final List<String> paragraphs;
   final Widget? child;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return _AboutPanel(
+      highlighted: highlighted,
       children: [
         Row(
           children: [
@@ -324,6 +411,21 @@ class _OfflineGuideCard extends StatelessWidget {
         if (child case final extra?) ...[const SizedBox(height: 8), extra],
       ],
     );
+  }
+}
+
+Future<void> _copyGuideValue(BuildContext context, String value) async {
+  final s = AppLocalizations.of(context)!;
+  String message;
+  try {
+    await Clipboard.setData(ClipboardData(text: value));
+    message = s.guideCopied;
+  } catch (_) {
+    message = s.guideCopyFailed;
+  }
+  if (context.mounted) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -352,26 +454,21 @@ class _LinkLine extends StatelessWidget {
     required this.uri,
     required this.copyLabel,
     required this.copyValue,
-    this.compact = false,
   });
 
   final String label;
   final Uri uri;
   final String copyLabel;
   final String copyValue;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    final s = AppLocalizations.of(context)!;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         children: [
-          Flexible(
-            fit: compact ? FlexFit.loose : FlexFit.tight,
+          Expanded(
             child: Align(
-              widthFactor: compact ? 1 : null,
               alignment: AlignmentDirectional.centerStart,
               child: TextButton(
                 onPressed: () => _launchGuideLink(context, uri),
@@ -384,20 +481,7 @@ class _LinkLine extends StatelessWidget {
           ),
           IconButton(
             tooltip: copyLabel,
-            iconSize: compact ? 18 : null,
-            onPressed: () async {
-              String message;
-              try {
-                await Clipboard.setData(ClipboardData(text: copyValue));
-                message = s.guideCopied;
-              } catch (_) {
-                message = s.guideCopyFailed;
-              }
-              if (context.mounted) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text(message)));
-              }
-            },
+            onPressed: () => _copyGuideValue(context, copyValue),
             icon: const Icon(Icons.copy_outlined),
           ),
         ],

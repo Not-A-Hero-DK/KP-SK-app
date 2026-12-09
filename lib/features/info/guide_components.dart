@@ -1,58 +1,10 @@
 part of 'information_screen.dart';
 
-class _GuideHeader extends StatelessWidget {
-  const _GuideHeader({required this.title});
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        border: Border(
-          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                title,
-                key: const Key('more-heading'),
-                style: theme.textTheme.headlineMedium,
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: 36,
-              height: 2,
-              child: ColoredBox(
-                color:
-                    theme.extension<ConferenceAppearance>()?.brand.red ??
-                    theme.colorScheme.error,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _Entry {
   const _Entry(
     this.icon,
     this.title, {
     this.key,
-    this.subtitle,
-    this.subtitleWidget,
-    this.trailing,
-    this.external = false,
     this.accent = false,
     this.onTap,
   });
@@ -60,10 +12,6 @@ class _Entry {
   final IconData icon;
   final String title;
   final Key? key;
-  final String? subtitle;
-  final Widget? subtitleWidget;
-  final Widget? trailing;
-  final bool external;
   final bool accent;
   final VoidCallback? onTap;
 }
@@ -126,75 +74,26 @@ class _EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
-    final hasTrailing = entry.trailing != null;
-    final subtitleStyle = theme.textTheme.bodyMedium?.copyWith(
-      color: c.onSurfaceVariant,
-    );
-    Widget label = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(entry.title, style: theme.textTheme.titleMedium),
-        if (entry.subtitle case final subtitle?) ...[
-          const SizedBox(height: 3),
-          Text(subtitle, style: subtitleStyle),
-        ],
-        if (entry.subtitleWidget case final subtitle?) ...[
-          const SizedBox(height: 3),
-          DefaultTextStyle.merge(style: subtitleStyle, child: subtitle),
-        ],
-      ],
-    );
     return InkWell(
       onTap: entry.onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 28),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final stack =
-                  hasTrailing &&
-                  (box.maxWidth < 310 ||
-                      MediaQuery.textScalerOf(context).scale(16) > 22);
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Icon(
-                    entry.icon,
-                    color: entry.accent ? c.primary : c.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: stack
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              label,
-                              const SizedBox(height: 8),
-                              entry.trailing!,
-                            ],
-                          )
-                        : label,
-                  ),
-                  if (!stack && hasTrailing) ...[
-                    const SizedBox(width: 8),
-                    entry.trailing!,
-                  ] else if (entry.onTap != null) ...[
-                    if (entry.external)
-                      Tooltip(
-                        message: AppLocalizations.of(context)!
-                            .guideExternalLink,
-                        child: Icon(
-                          Icons.open_in_new,
-                          size: 18,
-                          color: c.onSurfaceVariant,
-                        ),
-                      ),
-                    Icon(Icons.chevron_right, color: c.onSurfaceVariant),
-                  ],
-                ],
-              );
-            },
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Icon(
+                entry.icon,
+                color: entry.accent ? c.primary : c.onSurfaceVariant,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(entry.title, style: theme.textTheme.titleMedium),
+              ),
+              if (entry.onTap != null)
+                Icon(Icons.chevron_right, color: c.onSurfaceVariant),
+            ],
           ),
         ),
       ),
@@ -351,14 +250,11 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppLocalizations.of(context)!;
+    final s = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final c = theme.colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(strings.guideAbout),
-        backgroundColor: c.surfaceContainerLow,
-      ),
+      appBar: guideAppBar(context, title: Text(s.guideAbout)),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -367,29 +263,63 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
               children: [
                 _AboutPanel(
+                  highlighted: true,
                   children: [
-                    Text(strings.appTitle, style: theme.textTheme.titleLarge),
-                    const SizedBox(height: 4),
-                    Text(
-                      strings.guideEdition,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    FutureBuilder<String?>(
-                      future: _version,
-                      builder: (context, snapshot) {
-                        final version = snapshot.data;
-                        if (version == null) return const SizedBox.shrink();
-                        return Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text(
-                            '${strings.guideAppVersion} $version',
-                            style: StitchType.mono(theme.textTheme.labelMedium)
-                                .copyWith(color: c.onSurfaceVariant),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.rocket_launch_outlined,
+                            color: c.primary,
+                            size: 32,
                           ),
-                        );
-                      },
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  'Knudepunkt App',
+                                  style: theme.textTheme.headlineSmall,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                s.guideEdition,
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                              FutureBuilder<String?>(
+                                future: _version,
+                                builder: (context, snapshot) {
+                                  final version = snapshot.data;
+                                  if (version == null) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Text(
+                                      '${s.guideAppVersion} $version',
+                                      style: StitchType.mono(
+                                        theme.textTheme.labelMedium,
+                                      ).copyWith(color: c.onSurfaceVariant),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 16),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _AboutPanel(
+                  children: [
                     Row(
                       children: [
                         DecoratedBox(
@@ -405,50 +335,86 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
                               key: const Key('not-a-hero-logo'),
                               width: 30,
                               height: 34,
-                              semanticsLabel: 'Not A Hero',
+                              excludeFromSemantics: true,
                             ),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
-                          child: Text(
-                            strings.developmentCredit,
-                            style: theme.textTheme.labelLarge,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  s.developmentCredit,
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                              Text(
+                                'Mads Heimdal Thy',
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    Text(
+                      s.guideAboutIndependent,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton(
-                        onPressed: () => showLicensePage(
-                          context: context,
-                          applicationName: strings.appTitle,
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => const _OrganisersScreen(),
+                          ),
                         ),
-                        child: Text(strings.guideLicences),
+                        child: Text(s.guideOrganisers),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _AboutPanel(
                   children: [
-                    _LinkLine(
-                      label: _developerEmail,
-                      uri: _developerMail(),
-                      copyLabel: strings.guideCopyDeveloperEmail,
-                      copyValue: _developerEmail,
-                      compact: true,
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => _launchGuideLink(
-                        context,
-                        _developerMail(feedback: true),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        s.guideFeedbackSection,
+                        style: theme.textTheme.titleMedium,
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(s.guideFeedbackIntro),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: theme.brightness == Brightness.dark
+                            ? ConferenceBrand.kp27.blue
+                            : ConferenceBrand.kp27.navy,
+                        foregroundColor: ConferenceBrand.kp27.white,
+                      ),
+                      onPressed: () =>
+                          _launchGuideLink(context, _developerFeedbackEmail()),
                       icon: const Icon(Icons.mail_outline),
-                      label: Text(strings.guideFeedback),
+                      label: Text(s.guideFeedback),
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(
+                    onPressed: () => showLicensePage(
+                      context: context,
+                      applicationName: s.appTitle,
+                    ),
+                    child: Text(s.guideLicences),
+                  ),
                 ),
               ],
             ),
@@ -460,16 +426,17 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
 }
 
 class _AboutPanel extends StatelessWidget {
-  const _AboutPanel({required this.children});
+  const _AboutPanel({required this.children, this.highlighted = false});
 
   final List<Widget> children;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: c.surfaceContainerLow,
+        color: highlighted ? c.surfaceContainerHigh : c.surfaceContainerLow,
         border: Border.all(color: c.outlineVariant),
         borderRadius: BorderRadius.circular(12),
       ),

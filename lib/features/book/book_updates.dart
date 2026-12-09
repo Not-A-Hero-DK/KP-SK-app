@@ -25,9 +25,14 @@ class BookRevision {
   final String sha256Hex;
 }
 
+/// Metadata for a file the app downloaded, not a bundled book or map.
+typedef BookDownload = ({int revision, String sha256Hex, int bytes});
+
 abstract interface class BookPreviewCache {
   Future<(int, String, Uint8List)?> read();
   Future<void> write(int revision, String sha256Hex, Uint8List bytes);
+  Future<List<BookDownload>> downloads();
+  Future<void> remove(BookDownload download);
 }
 
 /// Manual update path for the test edition. The existing offline copy is only
@@ -49,6 +54,10 @@ class BookUpdates {
   final http.Client? client;
   static const _timeout = Duration(seconds: 15);
   static final _digestPattern = RegExp(r'^[a-f0-9]{64}$');
+
+  Future<List<BookDownload>> downloads() => _cache.downloads();
+
+  Future<void> removeDownload(BookDownload download) => _cache.remove(download);
 
   Future<BookEdition?> loadOffline() async {
     try {

@@ -1,6 +1,10 @@
-package com.example.kp_sk_app
+package dk.notahero.kpsk
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -36,6 +40,22 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         MethodChannel(messenger, "kp_sk/calendar").setMethodCallHandler(calendarExport::handle)
+        MethodChannel(messenger, "kp_sk/taxi_sms").setMethodCallHandler { call, result ->
+            if (call.method != "compose") {
+                result.notImplemented()
+            } else {
+                val recipient = call.argument<String>("recipient")
+                val body = call.argument<String>("body")
+                result.success(openTaxiSmsDraft(recipient, body))
+            }
+        }
+        MethodChannel(messenger, "kp_sk/notification_settings").setMethodCallHandler { call, result ->
+            if (call.method != "openSettings") {
+                result.notImplemented()
+            } else {
+                result.success(openNotificationSettings(call.arguments as? String))
+            }
+        }
 
         MethodChannel(messenger, "kp_sk/development").setMethodCallHandler { call, result ->
             if (call.method != "isAndroidEmulator") {
@@ -70,6 +90,58 @@ class MainActivity : FlutterActivity() {
                 result.error("session_storage", "Could not access the saved session.", null)
             }
         }
+    }
+
+    // ACTION_SENDTO delegates to the user's messaging app without SMS permission.
+    private fun openTaxiSmsDraft(recipient: String?, body: String?): Boolean {
+        if (recipient == null || !recipient.matches(Regex("[+][0-9]{7,15}")) || body.isNullOrBlank()) {
+            return false
+        }
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$recipient")).apply {
+            putExtra("sms_body", body)
+        }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    private fun openNotificationSettings(channelId: String?): Boolean {
+        val appDetails = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+        val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val appNotifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+            if (channelId != null) {
+                val channel = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                    putExtra(Settings.EXTRA_CHANNEL_ID, channelId)
+                }
+                listOf(channel, appNotifications, appDetails)
+            } else {
+                listOf(appNotifications, appDetails)
+            }
+        } else {
+            listOf(appDetails)
+        }
+        for (intent in options) {
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // Older Android versions and some phones expose only App info.
+            } catch (_: SecurityException) {
+                // Try the less specific settings page.
+            }
+        }
+        return false
     }
 }
 

@@ -23,6 +23,7 @@ enum ContactField {
   twitch,
   youtube,
   other,
+  linkedin,
 }
 
 class SavedContact {
@@ -31,39 +32,78 @@ class SavedContact {
     Map<ContactField, String> fields, {
     String note = '',
     this.allowResharing = false,
+    String? originalName,
+    Map<ContactField, String>? originalFields,
   }) : name = name.trim(),
        fields = Map.unmodifiable(fields),
+       originalName = (originalName ?? name).trim(),
+       originalFields = Map.unmodifiable(originalFields ?? fields),
        note = note.trim();
 
-  factory SavedContact.fromJson(Map<String, dynamic> data) {
-    final rawFields = data['fields'];
-    return SavedContact(
-      data['name'] as String,
-      {
-        if (rawFields is Map)
-          for (final field in ContactField.values)
-            if (rawFields[field.name] case final String value) field: value,
-      },
-      note: data['note'] is String ? data['note'] as String : '',
-      allowResharing: data['allowResharing'] == true,
-    );
-  }
+  factory SavedContact.fromJson(Map<String, dynamic> data) => SavedContact(
+    data['name'] as String,
+    _readFields(data['fields']),
+    note: data['note'] is String ? data['note'] as String : '',
+    allowResharing: data['allowResharing'] == true,
+    originalName: data['originalName'] is String
+        ? data['originalName'] as String
+        : null,
+    originalFields: data['originalFields'] is Map
+        ? _readFields(data['originalFields'])
+        : null,
+  );
+
+  static Map<ContactField, String> _readFields(dynamic fields) => {
+    if (fields is Map)
+      for (final field in ContactField.values)
+        if (fields[field.name] case final String value) field: value,
+  };
+
+  static bool _sameFields(
+    Map<ContactField, String> a,
+    Map<ContactField, String> b,
+  ) => a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
   final String name;
   final Map<ContactField, String> fields;
 
-  // Recipient-owned. Only the device directory's JSON carries this field.
+  // Preserve the scanned identity for deduplication and consent. Local edits
+  // are for the recipient and never replace the sender's values in a new QR.
+  final String originalName;
+  final Map<ContactField, String> originalFields;
   final String note;
   final bool allowResharing;
 
-  SavedContact withNote(String value) =>
-      SavedContact(name, fields, note: value, allowResharing: allowResharing);
+  bool sameOriginalContact(SavedContact other) =>
+      originalName == other.originalName &&
+      _sameFields(originalFields, other.originalFields);
+
+  SavedContact withNote(String value) => copyWith(note: value);
+
+  SavedContact copyWith({
+    String? name,
+    Map<ContactField, String>? fields,
+    String? note,
+    bool? allowResharing,
+  }) => SavedContact(
+    name ?? this.name,
+    fields ?? this.fields,
+    note: note ?? this.note,
+    allowResharing: allowResharing ?? this.allowResharing,
+    originalName: originalName,
+    originalFields: originalFields,
+  );
 
   Map<String, dynamic> toJson() => {
     'name': name,
     if (note.isNotEmpty) 'note': note,
     if (allowResharing) 'allowResharing': true,
     'fields': {for (final entry in fields.entries) entry.key.name: entry.value},
+    if (originalName != name) 'originalName': originalName,
+    if (!_sameFields(originalFields, fields))
+      'originalFields': {
+        for (final entry in originalFields.entries) entry.key.name: entry.value,
+      },
   };
 }
 
@@ -123,6 +163,8 @@ final _phoneCharacters = RegExp(r'^\+?[0-9() .-]+$');
 final _phoneDigits = RegExp(r'^\+?[0-9]{3,15}$');
 final _international = RegExp(r'^\+[1-9][0-9]{6,14}$');
 final _discordUser = RegExp(r'^[0-9]{17,20}$');
+final _linkedinHost = RegExp(r'^(?:(?:www|[a-z]{2})\.)?linkedin\.com$');
+final _linkedinSlug = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$');
 final _opaqueToken = RegExp(r'^[A-Za-z0-9_-]+$');
 final _telegramHandle = RegExp(r'^[A-Za-z][A-Za-z0-9_]{3,31}$');
 final _publicDomain = RegExp(
@@ -375,6 +417,10 @@ Uri? _socialLink(ContactField field, Uri uri) {
         when RegExp(r'^[a-z0-9-]+\.enterprise\.slack\.com$').hasMatch(host) &&
             route('user', RegExp(r'^@[UW][A-Z0-9]+$').hasMatch) =>
       _profile(host, parts),
+    ContactField.linkedin
+        when _linkedinHost.hasMatch(host) &&
+            route('in', _linkedinSlug.hasMatch) =>
+      _profile('www.linkedin.com', parts),
     ContactField.reddit
         when isHost('reddit.com') && (route('user') || route('u')) =>
       _profile('www.reddit.com', ['user', parts.last]),
@@ -415,7 +461,22 @@ Uri? contactActionUri(ContactField field, String value) {
     final number = _phoneNumber(_stripScheme(clean, 'tel'));
     return number == null ? null : Uri(scheme: 'tel', path: number);
   }
-  if (_https(clean) case final uri?) {
+  final address = switch (field) {
+    ContactField.linkedin
+        when RegExp(
+          r'^(?:(?:www|[a-z]{2})\.)?linkedin\.com/in/',
+          caseSensitive: false,
+        ).hasMatch(clean) =>
+      'https://$clean',
+    ContactField.discord
+        when RegExp(
+          r'^(?:www\.)?discord\.com/users/',
+          caseSensitive: false,
+        ).hasMatch(clean) =>
+      'https://$clean',
+    _ => clean,
+  };
+  if (_https(address) case final uri?) {
     return (field == ContactField.website || field == ContactField.other)
         ? _website(uri)
         : _socialLink(field, uri);
@@ -423,6 +484,16 @@ Uri? contactActionUri(ContactField field, String value) {
   final number = field == ContactField.whatsapp ? _phoneNumber(clean) : null;
   final handle = clean.replaceFirst(RegExp(r'^@'), '');
   return switch (field) {
+    // A numeric ID or an explicit Discord profile link identifies a route.
+    // Usernames are not IDs: keep those copy-only, without attempting lookup.
+    ContactField.discord when _discordUser.hasMatch(clean) => _profile(
+      'discord.com',
+      ['users', clean],
+    ),
+    ContactField.linkedin when _linkedinSlug.hasMatch(handle) => _profile(
+      'www.linkedin.com',
+      ['in', handle],
+    ),
     ContactField.instagram when _handle(handle, pattern: r'[A-Za-z0-9_.]') =>
       _profile('www.instagram.com', [handle]),
     ContactField.threads when _handle(handle, pattern: r'[A-Za-z0-9_.]') =>

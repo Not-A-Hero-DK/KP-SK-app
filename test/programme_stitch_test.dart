@@ -14,6 +14,65 @@ import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('reports real timetable visibility without saving fallbacks', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(420, 840));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entries = [
+      _activity(1, 'Thursday in Hall B', [('2027-03-04', 'Hall B')]),
+    ];
+    var published = false;
+    final controller = ProgrammeController(
+      entries,
+      _MemoryStore(),
+      {},
+      refreshProgramme: () async => entries,
+      publicationStatus: () => published,
+    );
+    addTearDown(controller.dispose);
+    final visible = <bool>[];
+    final selections = <ProgrammeLayout>[];
+
+    Future<void> mount({bool savedOnly = false, bool active = true}) => _mount(
+      tester,
+      controller,
+      savedOnly: savedOnly,
+      programmeActive: active,
+      preferredLayout: ProgrammeLayout.timetable,
+      onLayoutChanged: selections.add,
+      onTimetableChanged: visible.add,
+    );
+    final grid = find.byKey(const Key('programme-timetable-grid'));
+    await mount();
+    expect(visible, [false]);
+    expect(grid, findsNothing);
+
+    published = true;
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(grid, findsWidgets);
+    expect(visible, [false, true]);
+
+    final search = find.byType(TextField);
+    await tester.enterText(search, 'no event has this name');
+    await tester.pumpAndSettle();
+    expect(grid, findsNothing);
+    expect(visible.last, isFalse);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    expect(visible.last, isTrue);
+
+    await mount(savedOnly: true);
+    expect(visible.last, isFalse);
+    await mount(active: false);
+    expect(visible.last, isFalse);
+    await mount();
+    expect(visible.last, isTrue);
+    expect(visible, [false, true, false, true, false, true]);
+    expect(selections, isEmpty);
+  });
+
   testWidgets('a real room selection and date combine in the Stitch layout', (
     tester,
   ) async {
@@ -31,8 +90,61 @@ void main() {
     );
     addTearDown(controller.dispose);
     await _mount(tester, controller);
-    expect(find.text('All'), findsOneWidget);
-    expect(find.text('My schedule (0)'), findsOneWidget);
+    expect(find.text('Full program'), findsOneWidget);
+    final fullTab = find.byKey(const Key('programme-tab-full'));
+    final savedTab = find.byKey(const Key('programme-tab-saved'));
+    ButtonStyle styleOf(Finder tab) => tester
+        .widget<TextButton>(
+          find.descendant(of: tab, matching: find.byType(TextButton)),
+        )
+        .style!;
+    expect(tester.widget<Semantics>(fullTab).properties.selected, isTrue);
+    expect(tester.widget<Semantics>(savedTab).properties.selected, isFalse);
+    for (final tab in [fullTab, savedTab]) {
+      expect(
+        find.descendant(of: tab, matching: find.byIcon(Icons.check)),
+        findsNothing,
+      );
+    }
+    expect(
+      styleOf(fullTab).backgroundColor?.resolve({}),
+      isNot(styleOf(savedTab).backgroundColor?.resolve({})),
+    );
+    expect(
+      styleOf(fullTab).textStyle?.resolve({})?.fontWeight,
+      styleOf(savedTab).textStyle?.resolve({})?.fontWeight,
+    );
+    final fullText = find.text('Full program');
+    final savedText = find.text('My Schedule (0)');
+    expect(
+      tester.widget<Text>(fullText).style?.decoration,
+      TextDecoration.underline,
+    );
+    expect(
+      tester.widget<Text>(savedText).style?.decoration,
+      TextDecoration.none,
+    );
+    final tabsBefore = [tester.getRect(fullTab), tester.getRect(savedTab)];
+    final sideBySide = tabsBefore.first.top == tabsBefore.last.top;
+    expect(
+      sideBySide
+          ? tabsBefore.last.left - tabsBefore.first.right
+          : tabsBefore.last.top - tabsBefore.first.bottom,
+      8,
+    );
+    await _mount(tester, controller, savedOnly: true);
+    expect(tester.widget<Semantics>(savedTab).properties.selected, isTrue);
+    expect(
+      tester.widget<Text>(savedText).style?.decoration,
+      TextDecoration.underline,
+    );
+    expect(
+      tester.widget<Text>(fullText).style?.decoration,
+      TextDecoration.none,
+    );
+    expect([tester.getRect(fullTab), tester.getRect(savedTab)], tabsBefore);
+    await _mount(tester, controller);
+    expect(find.text('My Schedule (0)'), findsOneWidget);
     final filter = find.byKey(const Key('programme-filter-button'));
     expect(find.text('All days'), findsNothing);
     await tester.tap(filter);
@@ -250,6 +362,65 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('My Schedule reuses the Full Program list without hour bars', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repeated = _activity(1, 'Shared workshop', [
+      ('2027-03-04', 'Bridge'),
+      ('2027-03-05', 'Lab'),
+    ]);
+    final later = _activity(
+      2,
+      'Night games',
+      [('2027-03-05', 'Observatory')],
+      startClock: '00:15',
+      endClock: '01:00',
+    );
+    final unsaved = _activity(3, 'Unstarred session', [
+      ('2027-03-04', 'Workshop'),
+    ]);
+    final controller = ProgrammeController(
+      [unsaved, repeated, later],
+      _MemoryStore(),
+      {repeated.id, later.id},
+    );
+    addTearDown(controller.dispose);
+
+    final row = find.ancestor(
+      of: find.text('Shared workshop').first,
+      matching: find.byType(ProgrammeActivityRow),
+    );
+    final hourHeading = find.byKey(
+      const ValueKey('programme-hour-heading-10:00'),
+    );
+    await _mount(tester, controller);
+    expect(hourHeading, findsWidgets);
+    final fullRow = tester.widget<ProgrammeActivityRow>(row);
+    final dayStyle = tester.widget<Text>(find.text('THURSDAY')).style;
+
+    await _mount(tester, controller, savedOnly: true);
+    expect(hourHeading, findsNothing);
+    expect(find.text('THURSDAY'), findsOneWidget);
+    expect(find.text('FRIDAY'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('THURSDAY')).style, dayStyle);
+    expect(find.text('Unstarred session'), findsNothing);
+    final savedRow = tester.widget<ProgrammeActivityRow>(row);
+    expect(savedRow.usesAreaColourRow, fullRow.usesAreaColourRow);
+    expect(savedRow.contentPadding, fullRow.contentPadding);
+    expect(
+      find.descendant(of: row, matching: find.text('11:30')),
+      findsOneWidget,
+    );
+    expect(find.text('Shared workshop'), findsNWidgets(2));
+    expect(
+      tester.getTopLeft(find.text('Night games')).dy,
+      lessThan(tester.getTopLeft(find.text('FRIDAY')).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('saved conflicts and no-time groups fit narrow dark large text', (
     tester,
   ) async {
@@ -272,17 +443,17 @@ void main() {
 
     final list = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(
-      find.text('Time overlap in My schedule'),
+      find.text('Time overlap in My Schedule'),
       160,
       scrollable: list,
     );
-    expect(find.text('Time overlap in My schedule'), findsOneWidget);
+    expect(find.text('Time overlap in My Schedule'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Unscheduled workshop'),
       160,
       scrollable: list,
     );
-    expect(find.text('UNSCHEDULED FAVOURITES'), findsOneWidget);
+    expect(find.text('UNSCHEDULED FAVORITES'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -308,7 +479,13 @@ void main() {
     addTearDown(controller.dispose);
 
     for (final dark in [false, true]) {
-      await _mount(tester, controller, dark: dark, locale: const Locale('da'));
+      await _mount(
+        tester,
+        controller,
+        dark: dark,
+        showBadgeText: true,
+        locale: const Locale('da'),
+      );
       expect(find.text('Programmet vises på engelsk.'), findsOneWidget);
       final row = find.byType(ProgrammeActivityRow);
       Finder within(Finder target) =>
@@ -448,7 +625,13 @@ void main() {
       final glyph = find.byKey(const Key('miscellaneous-format-glyph'));
       expect(glyph, findsOneWidget);
       expect(find.byIcon(Icons.more_horiz), findsNothing);
-      expect(find.text('Miscellaneous'), findsOneWidget);
+      expect(find.text('Miscellaneous'), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is Tooltip && widget.message == 'Miscellaneous',
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Session 5'));
       await tester.pumpAndSettle();
@@ -461,10 +644,32 @@ void main() {
       await tester.pumpAndSettle();
     }
     await _mount(tester, controller, dark: true, colourBlind: true);
-    for (final entry in palette.entries) {
-      expect(find.text(entry.key), findsOneWidget);
-      expect(_rowWithFill(find.text(entry.key), entry.value), findsOneWidget);
+    final alternate = ConferenceEdition.kp2027
+        .theme(Brightness.dark, colourBlind: true)
+        .extension<ConferenceAppearance>()!;
+    for (final (i, entry) in palette.entries.indexed) {
+      final title = find.text('Session ${i + 1}');
+      expect(find.text(entry.key), findsNothing);
+      expect(_rowWithFill(title, entry.value), findsNothing);
+      expect(
+        _rowWithFill(title, alternate.areaTint(entry.key, Brightness.dark)!),
+        findsOneWidget,
+      );
     }
+    expect(find.text('Miscellaneous'), findsNothing);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message == 'Miscellaneous',
+      ),
+      findsOneWidget,
+    );
+    await _mount(
+      tester,
+      controller,
+      dark: true,
+      colourBlind: true,
+      showBadgeText: true,
+    );
     final glyphAndLabel = find.ancestor(
       of: find.text('Miscellaneous'),
       matching: find.byWidgetPredicate(
@@ -535,8 +740,60 @@ void main() {
 
     await _mount(tester, controller, savedOnly: true);
     expect(find.text('Open-ended event'), findsOneWidget);
-    expect(_rowWithFill(find.text('Open-ended event'), fill), findsNothing);
-    expect(_badgeWithFill(find.text('Engineering'), fill), findsOneWidget);
+    final savedSurface = _rowWithFill(find.text('Open-ended event'), fill);
+    expect(savedSurface, findsOneWidget);
+    expect(_badgeWithFill(find.text('Engineering'), fill), findsNothing);
+    expect(
+      find.descendant(of: savedSurface, matching: find.text('10:00')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('meals use a cutlery badge without repeating their area', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1050, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entries = [
+      _activity(
+        -5,
+        'Thursday dinner',
+        [('2027-03-04', 'Kantine')],
+        area: 'Meals',
+        format: 'Meal',
+        startClock: '18:00',
+        endClock: '20:00',
+      ),
+    ];
+    final controller = ProgrammeController(entries, _MemoryStore(), {});
+    addTearDown(controller.dispose);
+
+    for (final alternate in [false, true]) {
+      await _mount(
+        tester,
+        controller,
+        colourBlind: alternate,
+        showBadgeText: true,
+      );
+      expect(find.text('Meal'), findsOneWidget);
+      expect(find.text('Meals'), findsNothing);
+      expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.event_note_outlined), findsNothing);
+
+      await tester.tap(find.text('Thursday dinner'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meal'), findsOneWidget);
+      expect(find.text('Meals'), findsNothing);
+      expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+      Navigator.of(tester.element(find.text('Meal'))).pop();
+      await tester.pumpAndSettle();
+    }
+
+    await _showTimetable(tester);
+    expect(find.text('Thursday dinner'), findsOneWidget);
+    expect(find.text('Meals'), findsNothing);
+    expect(find.byIcon(Icons.restaurant_outlined), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   test('optional programme ratings survive offline cache round-trip', () {
@@ -572,8 +829,19 @@ void main() {
         refreshProgramme: () async => entries,
       );
       addTearDown(controller.dispose);
-      await _mount(tester, controller, narrowDark: true);
+      await _mount(tester, controller, narrowDark: true, showBadgeText: true);
       expect(find.widgetWithText(OutlinedButton, 'Filter'), findsOneWidget);
+      final fullLabel = find.text('Full program');
+      expect(tester.widget<Text>(fullLabel).maxLines, isNull);
+      final programmeScroll = find.descendant(
+        of: find.byKey(const PageStorageKey('programme-hour-list')),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.text(entries.first.title).hitTestable(),
+        130,
+        scrollable: programmeScroll,
+      );
       final compactTitle = tester.widget<Text>(find.text(entries.first.title));
       expect(compactTitle.maxLines, 1);
       expect(compactTitle.overflow, TextOverflow.ellipsis);
@@ -604,71 +872,76 @@ void main() {
     },
   );
 
-  testWidgets('a phone requests landscape only while viewing the timetable', (
-    tester,
-  ) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    tester.view.display.size = const Size(390, 844);
-    tester.view.display.devicePixelRatio = 1;
-    addTearDown(tester.view.display.resetSize);
-    addTearDown(tester.view.display.resetDevicePixelRatio);
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final requests = <List<Object?>>[];
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'SystemChrome.setPreferredOrientations') {
-        requests.add(List<Object?>.of(call.arguments as List));
-      }
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
-    final controller = ProgrammeController(
-      [
-        _activity(1, 'Room one', [('2027-03-05', 'Hall B')]),
-        _activity(2, 'Room two', [('2027-03-05', 'Room Vega')]),
-      ],
-      _MemoryStore(),
-      {},
-    );
-    addTearDown(controller.dispose);
-    await _mount(tester, controller);
-    expect(requests, isEmpty);
-    await tester.tap(find.byKey(const Key('programme-view-menu')));
-    await tester.pumpAndSettle();
-    expect(find.text('Opens in landscape'), findsOneWidget);
-    expect(find.byType(CheckedPopupMenuItem), findsNothing);
-    await tester.tap(find.byKey(const Key('programme-view-timetable')));
-    await tester.pumpAndSettle();
-    final landscape = [
-      'DeviceOrientation.landscapeLeft',
-      'DeviceOrientation.landscapeRight',
-    ];
-    expect(requests, [landscape]);
-    expect(
-      find.text('Turn your phone sideways for the room grid.'),
-      findsOneWidget,
-    );
-    await tester.binding.setSurfaceSize(const Size(600, 390));
-    await tester.pumpAndSettle();
-    expect(find.byType(DataTable), findsOneWidget);
-    await tester.tap(find.byKey(const Key('programme-view-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('programme-view-rooms')));
-    await tester.pumpAndSettle();
-    expect(requests, [landscape, <Object?>[]]);
-    await _showTimetable(tester);
-    await tester.pumpWidget(const SizedBox.shrink());
-    expect(requests, [landscape, <Object?>[], landscape, <Object?>[]]);
-  });
+  testWidgets(
+    'portrait timetable keeps rotation under user control and can dismiss its tip',
+    (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.android;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      tester.view.display.size = const Size(390, 844);
+      tester.view.display.devicePixelRatio = 1;
+      addTearDown(tester.view.display.resetSize);
+      addTearDown(tester.view.display.resetDevicePixelRatio);
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final requests = <List<Object?>>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'SystemChrome.setPreferredOrientations') {
+          requests.add(List<Object?>.of(call.arguments as List));
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final controller = ProgrammeController(
+        [
+          _activity(1, 'Room one', [('2027-03-05', 'Hall B')]),
+          _activity(2, 'Room two', [('2027-03-05', 'Room Vega')]),
+        ],
+        _MemoryStore(),
+        {},
+      );
+      addTearDown(controller.dispose);
+      await _mount(tester, controller);
+      expect(requests, isEmpty);
+      await tester.tap(find.byKey(const Key('programme-view-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('Sessions in a calendar grid'), findsOneWidget);
+      expect(find.byIcon(Icons.calendar_month_outlined), findsOneWidget);
+      expect(find.byType(CheckedPopupMenuItem), findsNothing);
+      await tester.tap(find.byKey(const Key('programme-view-timetable')));
+      await tester.pumpAndSettle();
+      final tip = find.byKey(const Key('programme-rotate-tip'));
+      expect(tip, findsOneWidget);
+      expect(requests, isEmpty);
+      await tester.tap(find.byKey(const Key('programme-hide-rotate-tip')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: tip, matching: find.byType(TextButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(tip, findsNothing);
+      expect(find.byKey(const Key('programme-timetable-grid')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('programme-view-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('programme-view-rooms')));
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty);
+      await _showTimetable(tester);
+      expect(tip, findsNothing);
+      await tester.binding.setSurfaceSize(const Size(600, 390));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('programme-timetable-grid')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      expect(requests, isEmpty);
+    },
+  );
 
   testWidgets(
     'phone timetable lists simultaneous starts before later sessions',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 844));
+      await tester.binding.setSurfaceSize(const Size(390, 1100));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final entries = [
         _activity(1, 'First at ten', [('2027-03-05', 'Hall B')]),
@@ -681,7 +954,13 @@ void main() {
       ];
       final controller = ProgrammeController(entries, _MemoryStore(), {});
       addTearDown(controller.dispose);
-      await _mount(tester, controller, dark: true, colourBlind: true);
+      await _mount(
+        tester,
+        controller,
+        dark: true,
+        colourBlind: true,
+        textScale: 1.4,
+      );
       await _showTimetable(tester);
       final first = find.text('First at ten');
       final second = find.text('Second at ten');
@@ -691,12 +970,26 @@ void main() {
       expect(tester.getCenter(second).dy, lessThan(tester.getCenter(later).dy));
       final cell = _viewSurface(
         second,
-        const Color(0xffc0d8e9),
+        ConferenceEdition.kp2027
+            .theme(Brightness.dark, colourBlind: true)
+            .extension<ConferenceAppearance>()!
+            .areaTint('Research', Brightness.dark)!,
         'timetable-programme-cell-surface',
       );
       expect(cell, findsOneWidget);
       expect(
         find.descendant(of: cell, matching: find.text('Research')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: cell,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics &&
+                (widget.properties.label?.contains('Research') ?? false),
+          ),
+        ),
         findsOneWidget,
       );
       expect(
@@ -726,7 +1019,7 @@ void main() {
       addTearDown(controller.dispose);
       await _mount(tester, controller);
       expect(
-        (tester.getCenter(find.text('My schedule (0)')).dy -
+        (tester.getCenter(find.text('My Schedule (0)')).dy -
                 tester.getCenter(find.byType(TextField)).dy)
             .abs(),
         lessThan(10),
@@ -741,7 +1034,7 @@ void main() {
       await tester.tap(find.text('Apply filters'));
       await tester.pumpAndSettle();
       await _showTimetable(tester);
-      expect(find.byType(DataTable), findsOneWidget);
+      expect(find.byKey(const Key('programme-timetable-grid')), findsOneWidget);
       expect(
         _viewSurface(
           find.text('First session'),
@@ -762,6 +1055,79 @@ void main() {
     },
   );
 
+  testWidgets('Timetable pins its date and room labels as both axes scroll', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(610, 700));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final entries = [
+      for (var index = 0; index < 6; index++)
+        _activity(
+          index + 1,
+          'Long session $index',
+          [('2027-03-05', 'Room $index')],
+          startClock: '10:00',
+          endClock: '23:00',
+        ),
+    ];
+    final controller = ProgrammeController(entries, _MemoryStore(), {});
+    addTearDown(controller.dispose);
+    await _mount(tester, controller);
+    await _showTimetable(tester);
+    final headings = find.byKey(const Key('programme-timetable-room-headings'));
+    final date = find.textContaining('Room timetable');
+    final time = find.descendant(of: headings, matching: find.text('Time'));
+    final room = find.descendant(of: headings, matching: find.text('Room 1'));
+    final body = find.text('Long session 1');
+    expect(date, findsOneWidget);
+    final dateBand = find.byKey(const Key('programme-timetable-date-band'));
+    final dateBounds = tester.getRect(dateBand);
+    final dateText = tester.getRect(date);
+    expect(
+      dateText.top - dateBounds.top,
+      closeTo(dateBounds.bottom - dateText.bottom, .5),
+    );
+    expect(tester.getSize(headings).height, lessThan(52));
+    expect(
+      find.textContaining('Choose a day to compare sessions'),
+      findsNothing,
+    );
+    final previousRoomX = tester.getTopLeft(room).dx;
+    final previousBodyX = tester.getTopLeft(body).dx;
+    final previousTimeX = tester.getTopLeft(time).dx;
+    await tester.dragFrom(
+      Offset(415, tester.getBottomLeft(headings).dy + 35),
+      const Offset(-130, 0),
+    );
+    await tester.pumpAndSettle();
+    final dx = tester.getTopLeft(room).dx - previousRoomX;
+    expect(dx, lessThan(-40));
+    expect(tester.getTopLeft(body).dx - previousBodyX, closeTo(dx, .5));
+    expect(tester.getTopLeft(time).dx, previousTimeX);
+
+    final timetable = find.byKey(const PageStorageKey('programme-timetable'));
+    final scroll = tester
+        .state<ScrollableState>(
+          find
+              .descendant(of: timetable, matching: find.byType(Scrollable))
+              .first,
+        )
+        .position;
+    // Scroll beyond the date's original position before measuring its pin.
+    scroll.jumpTo(tester.getTopLeft(date).dy + 60);
+    await tester.pumpAndSettle();
+    final pinnedDateY = tester.getTopLeft(date).dy;
+    final pinnedHeadingsY = tester.getTopLeft(headings).dy;
+    expect(pinnedDateY, greaterThanOrEqualTo(0));
+    expect(pinnedHeadingsY, greaterThan(pinnedDateY));
+    await tester.dragFrom(const Offset(35, 560), const Offset(0, -140));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(date).dy, closeTo(pinnedDateY, .5));
+    expect(tester.getTopLeft(headings).dy, closeTo(pinnedHeadingsY, .5));
+    expect(tester.getTopLeft(room).dx, closeTo(previousRoomX + dx, .5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the loading and failed refresh views show honest states', (
     tester,
   ) async {
@@ -775,13 +1141,13 @@ void main() {
     addTearDown(controller.dispose);
     final loading = controller.refresh();
     await _mount(tester, controller);
-    expect(find.text('Loading programme'), findsOneWidget);
+    expect(find.text('Loading program'), findsOneWidget);
     completion.completeError(StateError('offline'));
     await loading;
     await tester.pumpAndSettle();
-    expect(find.text('Could not refresh programme'), findsOneWidget);
+    expect(find.text('Could not refresh program'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
-    expect(find.text('No published programme items yet'), findsNothing);
+    expect(find.text('No published program items yet'), findsNothing);
   });
 }
 
@@ -813,7 +1179,10 @@ Finder _badgeWithFill(Finder label, Color colour) => find.ancestor(
 );
 
 Future<void> _showTimetable(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('programme-view-menu')));
+  final menu = find.byKey(const Key('programme-view-menu'));
+  await tester.ensureVisible(menu);
+  await tester.pumpAndSettle();
+  await tester.tap(menu);
   await tester.pumpAndSettle();
   await tester.tap(
     find.ancestor(
@@ -829,9 +1198,15 @@ Future<void> _mount(
   ProgrammeController controller, {
   bool savedOnly = false,
   bool narrowDark = false,
+  double? textScale,
   bool dark = false,
   bool colourBlind = false,
+  bool showBadgeText = false,
   Locale locale = const Locale('en'),
+  bool programmeActive = true,
+  ProgrammeLayout? preferredLayout,
+  ValueChanged<ProgrammeLayout>? onLayoutChanged,
+  ValueChanged<bool>? onTimetableChanged,
 }) async {
   final parent = ConferenceEdition.kp2027;
   await tester.pumpWidget(
@@ -839,13 +1214,15 @@ Future<void> _mount(
       theme: parent.theme(
         (narrowDark || dark) ? Brightness.dark : Brightness.light,
         colourBlind: narrowDark || colourBlind,
+        showBadgeText: showBadgeText,
       ),
       localizationsDelegates: conferenceLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       locale: locale,
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context)
-            .copyWith(textScaler: TextScaler.linear(narrowDark ? 2 : 1)),
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(textScale ?? (narrowDark ? 2 : 1)),
+        ),
         child: child!,
       ),
       home: Scaffold(
@@ -853,6 +1230,10 @@ Future<void> _mount(
           edition: parent,
           controller: controller,
           savedOnly: savedOnly,
+          active: programmeActive,
+          preferredLayout: preferredLayout,
+          onLayoutChanged: onLayoutChanged,
+          onTimetableChanged: onTimetableChanged,
           onViewChanged: (_) {},
         ),
       ),

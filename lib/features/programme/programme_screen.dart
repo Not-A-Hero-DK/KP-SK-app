@@ -1,12 +1,14 @@
 import 'dart:async';
+import 'dart:ui' as ui show TextDirection;
 
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, listEquals;
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
@@ -22,6 +24,11 @@ class ProgrammeScreen extends StatefulWidget {
     required this.savedOnly,
     required this.onViewChanged,
     this.active = true,
+    this.hideTimetableTip = false,
+    this.onHideTimetableTip,
+    this.preferredLayout,
+    this.onLayoutChanged,
+    this.onTimetableChanged,
     this.now = DateTime.now,
   });
 
@@ -30,13 +37,33 @@ class ProgrammeScreen extends StatefulWidget {
   final bool savedOnly;
   final ValueChanged<bool> onViewChanged;
   final bool active;
+  final bool hideTimetableTip;
+  final VoidCallback? onHideTimetableTip;
+
+  /// The app shell supplies a persisted choice. Standalone screens can keep
+  /// the choice in their own state by leaving this null.
+  final ProgrammeLayout? preferredLayout;
+  final ValueChanged<ProgrammeLayout>? onLayoutChanged;
+
+  /// Reports whether a timetable grid is actually shown, not the saved choice.
+  final ValueChanged<bool>? onTimetableChanged;
   final DateTime Function() now;
 
   @override
   State<ProgrammeScreen> createState() => _ProgrammeScreenState();
 }
 
-enum _ProgrammeLayout { list, rooms, timetable }
+bool isNarrowNativePhone(BuildContext context) {
+  if (kIsWeb ||
+      (defaultTargetPlatform != TargetPlatform.android &&
+          defaultTargetPlatform != TargetPlatform.iOS)) {
+    return false;
+  }
+  final display = View.of(context).display;
+  return display.size.shortestSide / display.devicePixelRatio < 600;
+}
+
+enum ProgrammeLayout { list, rooms, timetable }
 
 class _ProgrammeScreenState extends State<ProgrammeScreen>
     with WidgetsBindingObserver {
@@ -47,47 +74,85 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
   bool _showHourBars = true;
   final _search = TextEditingController();
   String _query = '';
-  _ProgrammeLayout _layout = _ProgrammeLayout.list;
+  ProgrammeLayout _localLayout = ProgrammeLayout.list;
+  ProgrammeLayout get _layout => widget.preferredLayout ?? _localLayout;
   Timer? _clockTimer;
   bool _suspended = false;
-  bool _wantsLandscape = false;
-  bool _requestedLandscape = false;
+  bool _tipHiddenForSession = false;
+  bool _visibleTimetable = false;
+  bool? _reportedTimetable;
+  bool _timetableNoticePending = false;
 
-  bool _isNativePhone(BuildContext context) {
-    if (kIsWeb ||
-        (defaultTargetPlatform != TargetPlatform.android &&
-            defaultTargetPlatform != TargetPlatform.iOS)) {
-      return false;
+  void _reportVisibleTimetable(bool value) {
+    _visibleTimetable = value;
+    if (widget.onTimetableChanged == null ||
+        _reportedTimetable == value ||
+        _timetableNoticePending) {
+      return;
     }
-    final display = View.of(context).display;
-    return display.size.shortestSide / display.devicePixelRatio < 600;
-  }
-
-  void _syncTimetableOrientation(bool landscape) {
-    if (_wantsLandscape == landscape) return;
-    _wantsLandscape = landscape;
+    _timetableNoticePending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _wantsLandscape == _requestedLandscape) return;
-      _requestedLandscape = _wantsLandscape;
-      unawaited(_setTimetableOrientation(_requestedLandscape));
+      _timetableNoticePending = false;
+      if (!mounted || _reportedTimetable == _visibleTimetable) return;
+      _reportedTimetable = _visibleTimetable;
+      widget.onTimetableChanged?.call(_visibleTimetable);
     });
   }
 
-  Future<void> _setTimetableOrientation(bool landscape) async {
-    try {
-      await SystemChrome.setPreferredOrientations(
-        landscape
-            ? const [
-                DeviceOrientation.landscapeLeft,
-                DeviceOrientation.landscapeRight,
-              ]
-            : const [],
-      );
-    } on PlatformException {
-      // The programme remains usable using its stacked timetable.
-    } on MissingPluginException {
-      // Development hosts can use the stacked timetable too.
+  Future<void> _selectLayout(
+    ProgrammeLayout option, {
+    required bool portrait,
+  }) async {
+    final changed = _layout != option;
+    if (changed) {
+      if (widget.preferredLayout == null) {
+        setState(() => _localLayout = option);
+      }
+      widget.onLayoutChanged?.call(option);
     }
+    if (!changed ||
+        option != ProgrammeLayout.timetable ||
+        !isNarrowNativePhone(context) ||
+        !portrait ||
+        widget.hideTimetableTip ||
+        _tipHiddenForSession) {
+      return;
+    }
+    final strings = AppLocalizations.of(context)!;
+    var hide = false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          key: const Key('programme-rotate-tip'),
+          title: Text(strings.timetable),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(strings.programmeRotateHint),
+              CheckboxListTile(
+                key: const Key('programme-hide-rotate-tip'),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(strings.programmeHideRotateTip),
+                value: hide,
+                onChanged: (value) => update(() => hide = value ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, hide),
+              child: Text(MaterialLocalizations.of(context).okButtonLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    _tipHiddenForSession = true;
+    widget.onHideTimetableTip?.call();
   }
 
   @override
@@ -143,7 +208,6 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
 
   @override
   void dispose() {
-    if (_requestedLandscape) unawaited(_setTimetableOrientation(false));
     _clockTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
@@ -230,11 +294,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         scoped.isNotEmpty;
     final layout = showTimedViews && !savedOnly
         ? _layout
-        : _ProgrammeLayout.list;
-    final nativePhone = _isNativePhone(context);
-    _syncTimetableOrientation(
-      widget.active && nativePhone && layout == _ProgrammeLayout.timetable,
-    );
+        : ProgrammeLayout.list;
     final selectedDays = showTimedViews
         ? _selectedDays.intersection(dayOptions.toSet())
         : <DateTime>{};
@@ -293,7 +353,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
     final stickyHours =
         showTimedViews &&
         !savedOnly &&
-        layout == _ProgrammeLayout.list &&
+        layout == ProgrammeLayout.list &&
         _showHourBars;
     void addRow(
       Activity activity, {
@@ -313,10 +373,11 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           visibleSessionCount: sessionRow
               ? 1
               : visibleSessions[activity]?.length ?? 0,
-          showConflict: savedOnly && controller.hasConflict(activity),
-          chronological: !savedOnly && layout == _ProgrammeLayout.list,
-          roomGrouped: layout == _ProgrammeLayout.rooms,
-          contentPadding: !savedOnly && layout != _ProgrammeLayout.timetable
+          showConflict:
+              savedOnly && controller.hasConflict(activity, session: session),
+          chronological: layout == ProgrammeLayout.list,
+          roomGrouped: layout == ProgrammeLayout.rooms,
+          contentPadding: layout != ProgrammeLayout.timetable
               ? const EdgeInsets.symmetric(horizontal: 16)
               : EdgeInsets.zero,
         ),
@@ -325,7 +386,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
 
     if (controller.loading && scoped.isEmpty) {
       rows.add(const _ProgrammeSkeleton());
-    } else if (layout == _ProgrammeLayout.timetable) {
+    } else if (layout == ProgrammeLayout.timetable) {
       final scheduled = [
         for (final activity in matches)
           for (final session in visibleSessions[activity]!)
@@ -336,6 +397,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         rows.add(
           _RoomTimetable(
             key: ValueKey(date),
+            programmeDate: date,
             sessions: [
               for (final slot in scheduled)
                 if (_sessionDay(slot.session) == date) slot,
@@ -355,7 +417,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           addRow(activity);
         }
       }
-    } else if (layout == _ProgrammeLayout.rooms) {
+    } else if (layout == ProgrammeLayout.rooms) {
       final byRoom = <String, List<_TimetableSlot>>{};
       for (final activity in matches) {
         for (final session in visibleSessions[activity]!) {
@@ -389,7 +451,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           addRow(activity);
         }
       }
-    } else if (showTimedViews && !savedOnly) {
+    } else if (showTimedViews) {
       final slots = [
         for (final activity in matches)
           for (final session in visibleSessions[activity]!)
@@ -405,7 +467,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         final hoursByDay = <DateTime, Map<DateTime, List<_TimetableSlot>>>{};
         for (final slot in sessions) {
           final start = _startTime(slot.session, widget.edition);
-          final date = DateTime.utc(start.year, start.month, start.day);
+          final date = _programmeDay(start);
           final hour = DateTime.utc(
             start.year,
             start.month,
@@ -455,7 +517,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         appendSections(
           slots.where((slot) => !finished(slot)),
           rows,
-          skipDayHeading: widget.edition.eventDay(now),
+          skipDayHeading: _programmeDay(widget.edition.eventTime(now)),
         );
       } else {
         appendSections(slots, rows);
@@ -464,29 +526,27 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         (activity) => activity.sessions.isEmpty,
       );
       if (unscheduled.isNotEmpty) {
-        rows.add(_ProgrammeGroupTitle(strings.activitiesWithoutTimes));
+        rows.add(
+          _ProgrammeGroupTitle(
+            savedOnly
+                ? strings.unscheduledFavourites
+                : strings.activitiesWithoutTimes,
+          ),
+        );
         for (final activity in unscheduled) {
           addRow(activity);
         }
       }
     } else {
-      String? previousGroup;
+      if (savedOnly && matches.isNotEmpty) {
+        rows.add(_ProgrammeGroupTitle(strings.unscheduledFavourites));
+      }
       for (final activity in matches) {
-        final session = visibleSessions[activity]!.firstOrNull;
-        if (savedOnly) {
-          final group = session == null
-              ? strings.unscheduledFavourites
-              : strings.savedSessionsDate(dates.format(_sessionDay(session)));
-          if (previousGroup != group) {
-            rows.add(_ProgrammeGroupTitle(group));
-            previousGroup = group;
-          }
-        }
-        addRow(activity, session: session);
+        addRow(activity);
       }
     }
 
-    final allTab = strings.programmeAllTab;
+    final allTab = strings.fullProgramme;
     final scheduleTab = strings.programmeSavedTab(saved.length);
     final wideToolbar =
         size.maxWidth >= 740 && MediaQuery.textScalerOf(context).scale(14) < 19;
@@ -525,9 +585,9 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
       selectedDays,
       centered: size.maxWidth >= 740,
       groupingAvailable:
-          showTimedViews && !savedOnly && layout == _ProgrammeLayout.list,
+          showTimedViews && !savedOnly && layout == ProgrammeLayout.list,
     );
-    final viewButton = PopupMenuButton<_ProgrammeLayout>(
+    final viewButton = PopupMenuButton<ProgrammeLayout>(
       key: const Key('programme-view-menu'),
       tooltip: strings.programmeViewMenu,
       position: PopupMenuPosition.under,
@@ -540,34 +600,33 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         foregroundColor: theme.colorScheme.primary,
         side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
-      onSelected: (option) => setState(() => _layout = option),
+      onSelected: (option) =>
+          _selectLayout(option, portrait: size.maxWidth < size.maxHeight),
       icon: Icon(switch (_layout) {
-        _ProgrammeLayout.list => Icons.view_agenda_outlined,
-        _ProgrammeLayout.rooms => Icons.meeting_room_outlined,
-        _ProgrammeLayout.timetable => Icons.view_week_outlined,
+        ProgrammeLayout.list => Icons.view_agenda_outlined,
+        ProgrammeLayout.rooms => Icons.meeting_room_outlined,
+        ProgrammeLayout.timetable => Icons.calendar_month_outlined,
       }, size: 20),
       constraints: const BoxConstraints(minWidth: 228, maxWidth: 300),
       itemBuilder: (context) => [
         for (final (option, label, icon, hint) in [
           (
-            _ProgrammeLayout.list,
+            ProgrammeLayout.list,
             strings.listView,
             Icons.view_agenda_outlined,
             strings.programmeListViewHint,
           ),
           (
-            _ProgrammeLayout.rooms,
+            ProgrammeLayout.rooms,
             strings.roomView,
             Icons.meeting_room_outlined,
             strings.programmeRoomViewHint,
           ),
           (
-            _ProgrammeLayout.timetable,
+            ProgrammeLayout.timetable,
             strings.timetable,
-            Icons.screen_rotation_outlined,
-            nativePhone
-                ? strings.programmeLandscapeViewHint
-                : strings.programmeWideViewHint,
+            Icons.calendar_month_outlined,
+            strings.programmeWideViewHint,
           ),
         ])
           PopupMenuItem(
@@ -685,101 +744,55 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
               ],
             ],
           );
-    final programmeTitle = Semantics(
-      header: true,
-      child: Text(strings.programme, style: theme.textTheme.headlineMedium),
-    );
-    final fetched = controller.lastOnlineRefreshAt?.toLocal();
-    final material = MaterialLocalizations.of(context);
-    final fetchLabel = fetched == null
-        ? strings.programmeNeverFetched
-        : strings.programmeLastFetched(
-            material.formatMediumDate(fetched),
-            material.formatTimeOfDay(
-              TimeOfDay.fromDateTime(fetched),
-              alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
-                context,
+    final brand = widget.edition.brand;
+    final updateControls = live
+        ? Row(
+            key: const Key('programme-header-clock-controls'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Flexible(
+                child: ConferenceUpdateStamp(
+                  updatedAt: controller.lastOnlineRefreshAt,
+                  color: brand.white,
+                  stampKey: const Key('programme-last-fetch'),
+                ),
               ),
-            ),
-          );
-    final clockAndRefresh = Row(
-      key: const Key('programme-header-clock-controls'),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (showTimedViews || live)
-          Flexible(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (showTimedViews)
-                  Text(
-                    strings.conventionTime,
-                    textAlign: TextAlign.end,
-                    style: _programmeMono(theme),
-                  ),
-                if (live)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      fetchLabel,
-                      key: const Key('programme-last-fetch'),
-                      textAlign: TextAlign.end,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        if (live)
-          IconButton(
-            tooltip: controller.loading
-                ? strings.loadingLiveProgramme
-                : strings.refreshProgramme,
-            onPressed: controller.loading ? null : controller.refresh,
-            icon: Icon(controller.loading ? Icons.sync : Icons.refresh),
-          ),
-      ],
-    );
-    final wrapHeader =
-        (showTimedViews || live) &&
-        (size.maxWidth < 355 ||
-            MediaQuery.textScalerOf(context).scale(14) >= 20);
+              IconButton(
+                tooltip: controller.loading
+                    ? strings.loadingLiveProgramme
+                    : strings.refreshProgramme,
+                onPressed: controller.loading ? null : controller.refresh,
+                style: IconButton.styleFrom(foregroundColor: brand.white),
+                icon: Icon(controller.loading ? Icons.sync : Icons.refresh),
+              ),
+            ],
+          )
+        : null;
+    final wrapHeader = live && MediaQuery.textScalerOf(context).scale(14) >= 20;
     final header = ColoredBox(
       color: theme.colorScheme.surfaceContainerLow,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          ConferencePageHeader(
+            brand: brand,
+            title: strings.programme,
+            trailing: updateControls,
+            stackTrailing: wrapHeader,
+          ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (wrapHeader) ...[
-                  programmeTitle,
-                  Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: clockAndRefresh,
-                  ),
-                ] else
-                  Row(
-                    children: [
-                      Expanded(child: programmeTitle),
-                      Flexible(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: clockAndRefresh,
-                        ),
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 8),
                 if (wideToolbar)
                   Row(
                     children: [
-                      SizedBox(width: 312, child: programmeTabs),
+                      SizedBox(
+                        width: (size.maxWidth * 0.50).clamp(320.0, 480.0),
+                        child: programmeTabs,
+                      ),
                       const SizedBox(width: 16),
                       Expanded(child: programmeQuery),
                     ],
@@ -788,6 +801,18 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
                   programmeTabs,
                   const SizedBox(height: 12),
                   programmeQuery,
+                ],
+                if (savedOnly) ...[
+                  const SizedBox(height: 8),
+                  CalendarProgrammeTile(
+                    key: const Key('export-my-schedule'),
+                    edition: widget.edition,
+                    activities: controller.schedulePublished == false
+                        ? const []
+                        : saved
+                              .where((item) => item.programmeItem.approved)
+                              .toList(),
+                  ),
                 ],
                 if (count > 0)
                   Row(
@@ -822,6 +847,9 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
       ),
     );
 
+    _reportVisibleTimetable(
+      widget.active && rows.any((row) => row is _RoomTimetable),
+    );
     final unavailable = !live && !savedOnly;
     final hasOverlap = savedOnly && matches.any(controller.hasConflict);
     final content = [
@@ -907,31 +935,6 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
                 )
               : null,
         ),
-      if (layout == _ProgrammeLayout.timetable &&
-          size.maxWidth < size.maxHeight &&
-          size.maxWidth < 640 &&
-          rows.isNotEmpty)
-        Padding(
-          padding: const EdgeInsets.only(top: 8, bottom: 8),
-          child: Row(
-            children: [
-              Icon(
-                Icons.screen_rotation_outlined,
-                size: 19,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  strings.programmeRotateHint,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ...rows,
     ];
     Widget inset(Widget child) =>
@@ -943,6 +946,24 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: child,
           );
+
+    if (layout == ProgrammeLayout.timetable) {
+      return CustomScrollView(
+        key: const PageStorageKey('programme-timetable'),
+        slivers: [
+          SliverToBoxAdapter(child: header),
+          for (final row in content)
+            if (row is _RoomTimetable)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                sliver: row,
+              )
+            else
+              SliverToBoxAdapter(child: inset(row)),
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+        ],
+      );
+    }
 
     if (liveViewport || stickyHours) {
       // The centre sliver starts at offset zero, even when there are hundreds
@@ -961,7 +982,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           // changes switch the results below out of the anchored timeline.
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: size.maxHeight < 460
+              maxHeight: size.maxHeight < 460 || largeToolbar
                   ? size.maxHeight * .65
                   : size.maxHeight,
             ),
@@ -1004,7 +1025,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
       );
     }
     return ListView.builder(
-      key: const PageStorageKey('programme'),
+      key: PageStorageKey(savedOnly ? 'programme-saved' : 'programme'),
       padding: const EdgeInsets.only(bottom: 24),
       itemCount: content.length + 1,
       itemBuilder: (context, index) =>
@@ -1063,10 +1084,8 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
     });
   }
 
-  DateTime _sessionDay(ProgrammeSession session) {
-    final time = _startTime(session, widget.edition);
-    return DateTime.utc(time.year, time.month, time.day);
-  }
+  DateTime _sessionDay(ProgrammeSession session) =>
+      _programmeDay(_startTime(session, widget.edition));
 }
 
 typedef _ProgrammeSelection = ({
@@ -1243,42 +1262,79 @@ class _ProgrammeSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    Widget tab(String text, bool selected, bool value) => Expanded(
-      child: ChoiceChip(
-        label: SizedBox(
-          width: double.infinity,
-          child: Text(text, textAlign: TextAlign.center),
+    final labelStyle = (theme.textTheme.labelLarge ?? const TextStyle())
+        .copyWith(fontWeight: FontWeight.w700);
+    Widget tab(String text, bool selected, bool value) => Semantics(
+      key: ValueKey(value ? 'programme-tab-saved' : 'programme-tab-full'),
+      selected: selected,
+      child: TextButton(
+        onPressed: () => onChanged(value),
+        style: TextButton.styleFrom(
+          foregroundColor: selected ? scheme.onPrimary : scheme.onSurface,
+          backgroundColor: selected
+              ? scheme.primary
+              : scheme.surfaceContainerHigh,
+          minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: labelStyle,
         ),
-        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-        showCheckmark: false,
-        labelStyle: theme.textTheme.labelLarge?.copyWith(
-          color: selected ? scheme.onSurface : scheme.onSurfaceVariant,
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            decoration: selected
+                ? TextDecoration.underline
+                : TextDecoration.none,
+            decorationColor: selected ? scheme.onPrimary : null,
+            decorationThickness: 2,
+          ),
         ),
-        selected: selected,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        backgroundColor: Colors.transparent,
-        selectedColor: scheme.brightness == Brightness.dark
-            ? scheme.surfaceContainerLow
-            : scheme.surfaceContainerLowest,
-        side: BorderSide.none,
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        onSelected: (_) => onChanged(value),
       ),
     );
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: scheme.surfaceContainerHigh,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Row(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final scale = MediaQuery.textScalerOf(context);
+        double naturalWidth(String label) {
+          final painter = TextPainter(
+            text: TextSpan(text: label, style: labelStyle),
+            textDirection: Directionality.of(context),
+            textScaler: scale,
+            maxLines: 1,
+          )..layout();
+          final width = painter.width.ceilToDouble() + 24;
+          painter.dispose();
+          return width;
+        }
+
+        final full = tab(allLabel, !savedOnly, false);
+        final saved = tab(savedLabel, savedOnly, true);
+        final fullWidth = naturalWidth(allLabel);
+        final savedWidth = naturalWidth(savedLabel);
+        final available = constraints.maxWidth - gap;
+        if (fullWidth + savedWidth > available) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              full,
+              const SizedBox(height: gap),
+              saved,
+            ],
+          );
+        }
+        final firstWidth = (available / 2).clamp(
+          fullWidth,
+          available - savedWidth,
+        );
+        return Row(
           children: [
-            tab(allLabel, !savedOnly, false),
-            tab(savedLabel, savedOnly, true),
+            SizedBox(width: firstWidth, child: full),
+            const SizedBox(width: gap),
+            Expanded(child: saved),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -2056,10 +2112,14 @@ class _ProgrammeViewBand extends StatelessWidget {
       color: brand.blue,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.titleSmall
-              ?.copyWith(color: brand.white),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          heightFactor: 1,
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(color: brand.white),
+          ),
         ),
       ),
     ),
@@ -2070,11 +2130,13 @@ class _RoomTimetable extends StatelessWidget {
   const _RoomTimetable({
     super.key,
     required this.sessions,
+    required this.programmeDate,
     required this.edition,
     required this.controller,
   });
 
   final List<_TimetableSlot> sessions;
+  final DateTime programmeDate;
   final ConferenceEdition edition;
   final ProgrammeController controller;
 
@@ -2100,49 +2162,58 @@ class _RoomTimetable extends StatelessWidget {
             ? -1
             : a.toLowerCase().compareTo(b.toLowerCase()),
       );
-    final day = date.format(_startTime(sessions.first.session, edition));
-    return LayoutBuilder(
+    final day = date.format(programmeDate);
+    return SliverLayoutBuilder(
       builder: (context, size) {
-        final compare =
-            rooms.length > 1 &&
-            (size.maxWidth >= 640 ||
-                (size.maxWidth >= 560 &&
-                    MediaQuery.orientationOf(context) ==
-                        Orientation.landscape)) &&
-            MediaQuery.textScalerOf(context).scale(14) <= 19;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _ProgrammeViewBand(
-              strings.timetableDate(day),
-              brand: edition.brand,
+        final width = size.crossAxisExtent;
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final dateHeight = 42.0 * scale.clamp(1.0, double.infinity);
+        final title = SizedBox(
+          key: const Key('programme-timetable-date-band'),
+          height: dateHeight,
+          child: _ProgrammeViewBand(
+            strings.timetableDate(day),
+            brand: edition.brand,
+          ),
+        );
+        if (width >= 280 && MediaQuery.textScalerOf(context).scale(14) <= 19) {
+          return _TimetableGrid(
+            rooms: rooms,
+            byTime: byTime,
+            edition: edition,
+            controller: controller,
+            day: day,
+            availableWidth: width,
+            dateHeading: title,
+            dateHeight: dateHeight,
+          );
+        }
+        // The stacked timetable remains readable at larger text scales.
+        return SliverMainAxisGroup(
+          slivers: [
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _TimetableHeader(dateHeight, title),
             ),
-            const SizedBox(height: 8),
-            if (compare)
-              _TimetableGrid(
-                rooms: rooms,
-                byTime: byTime,
-                edition: edition,
-                controller: controller,
-                day: day,
-                availableWidth: size.maxWidth,
-              )
-            else
-              for (final entry in byTime.entries) ...[
-                _TimetableRoomName(
-                  DateFormat.Hm(strings.localeName).format(entry.key),
-                ),
-                for (final room in rooms)
-                  for (final slot
-                      in entry.value[room] ?? const <_TimetableSlot>[])
-                    _TimetableActivity(
-                      slot: slot,
-                      edition: edition,
-                      controller: controller,
-                      day: day,
-                      showRoom: true,
-                    ),
+            SliverList.list(
+              children: [
+                for (final entry in byTime.entries) ...[
+                  _TimetableRoomName(
+                    DateFormat.Hm(strings.localeName).format(entry.key),
+                  ),
+                  for (final room in rooms)
+                    for (final slot
+                        in entry.value[room] ?? const <_TimetableSlot>[])
+                      _TimetableActivity(
+                        slot: slot,
+                        edition: edition,
+                        controller: controller,
+                        day: day,
+                        showRoom: true,
+                      ),
+                ],
               ],
+            ),
           ],
         );
       },
@@ -2150,10 +2221,33 @@ class _RoomTimetable extends StatelessWidget {
   }
 }
 
+class _TimetableHeader extends SliverPersistentHeaderDelegate {
+  const _TimetableHeader(this.height, this.child);
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) => SizedBox.expand(child: child);
+
+  @override
+  bool shouldRebuild(covariant _TimetableHeader oldDelegate) =>
+      height != oldDelegate.height || child != oldDelegate.child;
+}
+
 class _TimetableRoomName extends StatelessWidget {
-  const _TimetableRoomName(this.label, {this.maxLines});
+  const _TimetableRoomName(this.label);
   final String label;
-  final int? maxLines;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -2163,8 +2257,6 @@ class _TimetableRoomName extends StatelessWidget {
       child: Text(
         label,
         semanticsLabel: label,
-        maxLines: maxLines,
-        overflow: maxLines == null ? null : TextOverflow.ellipsis,
         style: Theme.of(context).textTheme.titleSmall,
       ),
     ),
@@ -2179,6 +2271,8 @@ class _TimetableGrid extends StatefulWidget {
     required this.controller,
     required this.day,
     required this.availableWidth,
+    required this.dateHeading,
+    required this.dateHeight,
   });
 
   final List<String> rooms;
@@ -2187,6 +2281,8 @@ class _TimetableGrid extends StatefulWidget {
   final ProgrammeController controller;
   final String day;
   final double availableWidth;
+  final Widget dateHeading;
+  final double dateHeight;
 
   @override
   State<_TimetableGrid> createState() => _TimetableGridState();
@@ -2195,116 +2291,172 @@ class _TimetableGrid extends StatefulWidget {
 class _TimetableGridState extends State<_TimetableGrid> {
   final ScrollController _scroll = ScrollController();
 
+  // A fixed time scale (rather than rows for whichever events start) makes
+  // free intervals and the actual lengths of simultaneous events comparable.
+  static const _hour = Duration(hours: 1);
+  static const _baseHourHeight = 76.0;
+  static const _timeWidth = 66.0;
+
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
   }
 
+  DateTime _start(_TimetableSlot slot) =>
+      _startTime(slot.session, widget.edition);
+
+  DateTime _end(_TimetableSlot slot) {
+    final session = slot.session;
+    if (!session.end.isAfter(session.start)) {
+      return _start(slot).add(const Duration(minutes: 15));
+    }
+    return session.localEnd ?? widget.edition.eventTime(session.end);
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final time = DateFormat.Hm(strings.localeName);
-    const timeWidth = 72.0;
-    const spacing = 12.0;
-    const minRoomWidth = 184.0;
-    final roomSpace =
-        widget.availableWidth - timeWidth - widget.rooms.length * spacing;
-    final roomWidth = (roomSpace / widget.rooms.length)
-        .clamp(minRoomWidth, 340.0)
+    final clock = DateFormat.Hm(strings.localeName);
+    final byRoom = <String, List<_TimetableSlot>>{
+      for (final room in widget.rooms) room: [],
+    };
+    for (final entries in widget.byTime.values) {
+      for (final entry in entries.entries) {
+        byRoom[entry.key]!.addAll(entry.value);
+      }
+    }
+    final allSlots = byRoom.values.expand((slots) => slots);
+    final first = allSlots.map(_start).reduce((a, b) => a.isBefore(b) ? a : b);
+    final last = allSlots.map(_end).reduce((a, b) => a.isAfter(b) ? a : b);
+    // Keep an ordinary 45-minute slot compact. If a day actually has a
+    // shorter scheduled slot, leave enough room for all three lines in that slot.
+    var shortestMinutes = 45.0;
+    for (final slot in allSlots) {
+      if (!slot.session.end.isAfter(slot.session.start)) continue;
+      final minutes = _end(slot).difference(_start(slot)).inSeconds / 60;
+      if (minutes > 0 && minutes < shortestMinutes) {
+        shortestMinutes = minutes.clamp(15.0, 45.0).toDouble();
+      }
+    }
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final hourHeight =
+        (56 * 60 / shortestMinutes)
+            .clamp(_baseHourHeight, double.infinity)
+            .toDouble() *
+        textScale.clamp(1.0, double.infinity);
+    final origin = first;
+    final firstWholeHour = DateTime.utc(
+      first.year,
+      first.month,
+      first.day,
+      first.hour,
+    ).add(_hour);
+    final height =
+        last.difference(origin).inMilliseconds /
+        _hour.inMilliseconds *
+        hourHeight;
+    double offset(DateTime time) =>
+        time.difference(origin).inMilliseconds /
+        _hour.inMilliseconds *
+        hourHeight;
+
+    final ticks = [
+      origin,
+      for (
+        var tick = firstWholeHour;
+        !tick.isAfter(last);
+        tick = tick.add(_hour)
+      )
+        tick,
+    ];
+    final labelHeight = 20 * textScale.clamp(1.0, double.infinity);
+    if (height - offset(ticks.last) >= labelHeight) ticks.add(last);
+    final tickOffsets = ticks.map(offset).toList(growable: false);
+    final availableRoomWidth = widget.availableWidth - _timeWidth;
+    final roomWidth = (availableRoomWidth / widget.rooms.length)
+        .clamp(184.0, 340.0)
         .toDouble();
-    final overflow = roomSpace < widget.rooms.length * minRoomWidth;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final contentWidth = roomWidth * widget.rooms.length;
+    final overflow = contentWidth > availableRoomWidth + 1;
+    final lineColour = theme.colorScheme.outlineVariant;
+    final headingStyle = theme.textTheme.titleSmall;
+    double measureHeading(String label, double width, int lines) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: headingStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: lines,
+      )..layout(maxWidth: width);
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    var headingTextHeight = measureHeading(
+      strings.timetableStarts,
+      _timeWidth,
+      2,
+    );
+    for (final room in widget.rooms) {
+      final height = measureHeading(
+        room.isEmpty ? strings.unpublishedRoom : room,
+        roomWidth - 16,
+        2,
+      );
+      if (height > headingTextHeight) headingTextHeight = height;
+    }
+    // Halve the unused vertical space from the old 52 px heading while
+    // allowing wrapped room labels to keep both lines visible.
+    final headingHeight = ((52 + headingTextHeight) / 2).clamp(
+      headingTextHeight + 4,
+      double.infinity,
+    );
+    final headings = Row(
+      key: const Key('programme-timetable-room-headings'),
       children: [
-        if (overflow) ...[
-          Text(
-            strings.timetableHint,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
+        SizedBox(
+          width: _timeWidth,
+          child: Text(
+            strings.timetableStarts,
+            style: theme.textTheme.titleSmall,
           ),
-          const SizedBox(height: 6),
-        ],
-        Scrollbar(
-          controller: _scroll,
-          thumbVisibility: overflow,
-          trackVisibility: overflow,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context)
-                .copyWith(scrollbars: false),
-            child: SingleChildScrollView(
-              key: const Key('programme-timetable-horizontal-scroll'),
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.only(bottom: overflow ? 12 : 0),
-              child: DataTable(
-                horizontalMargin: 0,
-                columnSpacing: spacing,
-                dividerThickness: 0,
-                headingRowHeight: 55,
-                dataRowMinHeight: 64,
-                dataRowMaxHeight: double.infinity,
-                columns: [
-                  DataColumn(
-                    label: SizedBox(
-                      width: timeWidth,
-                      child: _TimetableRoomName(
-                        strings.timetableStarts,
-                        maxLines: 2,
-                      ),
+        ),
+        Expanded(
+          child: ClipRect(
+            child: ListenableBuilder(
+              listenable: _scroll,
+              builder: (context, child) {
+                final direction = Directionality.of(context);
+                return OverflowBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  minWidth: contentWidth,
+                  maxWidth: contentWidth,
+                  child: Transform.translate(
+                    offset: Offset(
+                      (_scroll.hasClients ? _scroll.offset : 0) *
+                          (direction == ui.TextDirection.ltr ? -1 : 1),
+                      0,
                     ),
+                    child: child,
                   ),
+                );
+              },
+              child: Row(
+                children: [
                   for (final room in widget.rooms)
-                    DataColumn(
-                      label: SizedBox(
-                        width: roomWidth,
-                        child: _TimetableRoomName(
+                    SizedBox(
+                      width: roomWidth,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: Text(
                           room.isEmpty ? strings.unpublishedRoom : room,
                           maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall,
                         ),
                       ),
-                    ),
-                ],
-                rows: [
-                  for (final entry in widget.byTime.entries)
-                    DataRow(
-                      cells: [
-                        DataCell(
-                          Text(
-                            time.format(entry.key),
-                            style: _programmeMono(theme),
-                          ),
-                        ),
-                        for (final room in widget.rooms)
-                          DataCell(
-                            SizedBox(
-                              width: roomWidth,
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 4,
-                                ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    for (final slot
-                                        in entry.value[room] ??
-                                            const <_TimetableSlot>[])
-                                      _TimetableActivity(
-                                        slot: slot,
-                                        edition: widget.edition,
-                                        controller: widget.controller,
-                                        day: widget.day,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
                     ),
                 ],
               ),
@@ -2313,16 +2465,185 @@ class _TimetableGridState extends State<_TimetableGrid> {
         ),
       ],
     );
+    return SliverMainAxisGroup(
+      key: const Key('programme-timetable-grid'),
+      slivers: [
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _TimetableHeader(
+            widget.dateHeight + headingHeight,
+            ColoredBox(
+              color: theme.colorScheme.surface,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  widget.dateHeading,
+                  SizedBox(height: headingHeight, child: headings),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: _timeWidth,
+                height: height + labelHeight,
+                child: Stack(
+                  children: [
+                    for (var index = 0; index < ticks.length; index++)
+                      PositionedDirectional(
+                        start: 0,
+                        top: tickOffsets[index],
+                        child: Text(
+                          clock.format(ticks[index]),
+                          style: _programmeMono(theme),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Scrollbar(
+                  controller: _scroll,
+                  thumbVisibility: overflow,
+                  trackVisibility: overflow,
+                  thickness: 5,
+                  radius: const Radius.circular(3),
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context)
+                        .copyWith(scrollbars: false),
+                    child: SingleChildScrollView(
+                      key: const Key('programme-timetable-horizontal-scroll'),
+                      controller: _scroll,
+                      scrollDirection: Axis.horizontal,
+                      child: SizedBox(
+                        width: contentWidth,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: CustomPaint(
+                            painter: _HourGridLines(
+                              lineColour,
+                              tickOffsets,
+                              roomWidth,
+                            ),
+                            child: SizedBox(
+                              height: height,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (final room in widget.rooms)
+                                    SizedBox(
+                                      width: roomWidth,
+                                      child: _roomTracks(
+                                        byRoom[room]!,
+                                        roomWidth,
+                                        offset,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
+
+  Widget _roomTracks(
+    List<_TimetableSlot> slots,
+    double width,
+    double Function(DateTime) offset,
+  ) {
+    final laneEnds = <DateTime>[];
+    final entries = <({_TimetableSlot slot, int lane})>[];
+    for (final slot in slots) {
+      final start = _start(slot);
+      var lane = laneEnds.indexWhere((end) => !end.isAfter(start));
+      if (lane < 0) {
+        lane = laneEnds.length;
+        laneEnds.add(_end(slot));
+      } else {
+        laneEnds[lane] = _end(slot);
+      }
+      entries.add((slot: slot, lane: lane));
+    }
+    if (entries.isEmpty) return const SizedBox.expand();
+    final laneWidth = width / laneEnds.length;
+    return Stack(
+      children: [
+        for (final entry in entries)
+          PositionedDirectional(
+            start: entry.lane * laneWidth + 3,
+            width: (laneWidth - 6).clamp(0.0, laneWidth).toDouble(),
+            top: offset(_start(entry.slot)),
+            height: offset(_end(entry.slot)) - offset(_start(entry.slot)),
+            child: _TimetableActivity(
+              key: ValueKey((
+                'timetable-slot',
+                entry.slot.activity.id,
+                entry.slot.session.start,
+                entry.slot.session.location,
+              )),
+              slot: entry.slot,
+              edition: widget.edition,
+              controller: widget.controller,
+              day: widget.day,
+              positioned: true,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _HourGridLines extends CustomPainter {
+  const _HourGridLines(this.colour, this.tickOffsets, this.roomWidth);
+
+  final Color colour;
+  final List<double> tickOffsets;
+  final double roomWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = colour;
+    for (final offset in tickOffsets) {
+      final y = offset.clamp(0.5, size.height - 0.5).toDouble();
+      paint.strokeWidth = 1.1;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+    paint.strokeWidth = 0.8;
+    for (var x = roomWidth; x < size.width; x += roomWidth) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HourGridLines oldDelegate) =>
+      oldDelegate.colour != colour ||
+      !listEquals(oldDelegate.tickOffsets, tickOffsets) ||
+      oldDelegate.roomWidth != roomWidth;
 }
 
 class _TimetableActivity extends StatelessWidget {
   const _TimetableActivity({
+    super.key,
     required this.slot,
     required this.edition,
     required this.controller,
     required this.day,
     this.showRoom = false,
+    this.positioned = false,
   });
 
   final _TimetableSlot slot;
@@ -2330,6 +2651,7 @@ class _TimetableActivity extends StatelessWidget {
   final ProgrammeController controller;
   final String day;
   final bool showRoom;
+  final bool positioned;
 
   @override
   Widget build(BuildContext context) {
@@ -2340,7 +2662,9 @@ class _TimetableActivity extends StatelessWidget {
     final fill = _programmeRowFill(theme, slot.activity);
     final colourBlind =
         theme.extension<ConferenceAppearance>()?.colourBlind ?? false;
-    final ink = fill != null ? edition.brand.navy : colours.onSurface;
+    final ink = fill != null && !colourBlind
+        ? edition.brand.navy
+        : colours.onSurface;
     final time = slot.session.end.isAfter(slot.session.start)
         ? _programmeTimeRange(slot.session, edition, strings.localeName)
         : DateFormat.Hm(strings.localeName)
@@ -2348,7 +2672,8 @@ class _TimetableActivity extends StatelessWidget {
     final room = slot.session.location.trim();
     final location = room.isEmpty ? strings.unpublishedRoom : room;
     final format = _formatLabel(slot.activity);
-    final area = _areaLabel(slot.activity);
+    final area = _visibleCardArea(slot.activity);
+    final star = Icon(Icons.star_rounded, size: 15, color: ink);
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(9),
       side: BorderSide(color: saved ? colours.primary : colours.outlineVariant),
@@ -2356,7 +2681,7 @@ class _TimetableActivity extends StatelessWidget {
     void open() =>
         openActivityDetails(context, slot.activity, edition, controller);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: EdgeInsets.symmetric(vertical: positioned ? 0 : 3),
       child: Material(
         key: const ValueKey('timetable-programme-cell-surface'),
         color: fill ?? colours.surfaceContainerLowest,
@@ -2364,6 +2689,7 @@ class _TimetableActivity extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Semantics(
           button: true,
+          selected: saved,
           label: [
             slot.activity.title,
             day,
@@ -2376,64 +2702,145 @@ class _TimetableActivity extends StatelessWidget {
           excludeSemantics: true,
           child: InkWell(
             onTap: open,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          slot.activity.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: ink,
+            child: positioned
+                ? LayoutBuilder(
+                    builder: (context, size) {
+                      final textScale =
+                          MediaQuery.textScalerOf(context).scale(14) / 14;
+                      if (size.maxHeight < 16 * textScale ||
+                          size.maxWidth < 12) {
+                        return const SizedBox.expand();
+                      }
+                      final showStar = saved && size.maxWidth >= 64;
+                      final horizontalPadding = size.maxWidth >= 48 ? 6.0 : 2.0;
+                      final verticalPadding = size.maxHeight >= 52 * textScale
+                          ? 2.0
+                          : 0.0;
+                      return Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: horizontalPadding,
+                              vertical: verticalPadding,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  slot.activity.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: ink,
+                                    height: 1.15,
+                                  ),
+                                ),
+                                if (size.maxHeight >= 32 * textScale)
+                                  Padding(
+                                    padding: EdgeInsetsDirectional.only(
+                                      end: showStar ? 19 : 0,
+                                    ),
+                                    child: Text(
+                                      time,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: _programmeMono(theme).copyWith(
+                                        color: ink,
+                                        fontSize: 12,
+                                        height: 1.15,
+                                      ),
+                                    ),
+                                  ),
+                                if (format.isNotEmpty &&
+                                    size.maxHeight >= 52 * textScale &&
+                                    size.maxWidth >= 42)
+                                  Padding(
+                                    padding: EdgeInsetsDirectional.only(
+                                      end: showStar ? 19 : 0,
+                                    ),
+                                    child: ProgrammeFormatBadge(
+                                      label: format,
+                                      formatKey: slot
+                                          .activity
+                                          .programmeItem
+                                          .format
+                                          .slug,
+                                      compact: true,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
+                          if (showStar)
+                            PositionedDirectional(
+                              end: horizontalPadding,
+                              bottom: verticalPadding,
+                              child: star,
+                            ),
+                        ],
+                      );
+                    },
+                  )
+                : Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              slot.activity.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: ink,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Padding(
+                              padding: EdgeInsetsDirectional.only(
+                                end: saved ? 19 : 0,
+                              ),
+                              child: Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: 6,
+                                runSpacing: 4,
+                                children: [
+                                  Text(
+                                    time,
+                                    style: _programmeMono(theme)
+                                        .copyWith(color: ink),
+                                  ),
+                                  if (showRoom)
+                                    Text(
+                                      location,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(color: ink),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            if (format.isNotEmpty)
+                              Padding(
+                                padding: EdgeInsetsDirectional.only(
+                                  top: 4,
+                                  end: saved ? 19 : 0,
+                                ),
+                                child: ProgrammeFormatBadge(
+                                  label: format,
+                                  formatKey:
+                                      slot.activity.programmeItem.format.slug,
+                                  compact: true,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
-                      if (saved) ...[
-                        const SizedBox(width: 4),
-                        Icon(Icons.star_rounded, size: 15, color: ink),
-                      ],
+                      if (saved)
+                        PositionedDirectional(end: 10, bottom: 10, child: star),
                     ],
                   ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        time,
-                        style: _programmeMono(theme).copyWith(color: ink),
-                      ),
-                      if (showRoom)
-                        Text(
-                          location,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: ink,
-                          ),
-                        ),
-                      if (format.isNotEmpty)
-                        _ProgrammeTag(
-                          format,
-                          icon: _CompactFormatIcon(
-                            slot.activity.programmeItem.format.slug ?? format,
-                          ),
-                          border: colours.outline,
-                        ),
-                    ],
-                  ),
-                  if ((colourBlind || fill == null) && area.isNotEmpty)
-                    Text(
-                      area,
-                      style: theme.textTheme.bodySmall?.copyWith(color: ink),
-                    ),
-                ],
-              ),
-            ),
           ),
         ),
       ),
@@ -2441,17 +2848,15 @@ class _TimetableActivity extends StatelessWidget {
   }
 }
 
-Color? _officialAreaTint(ThemeData theme, String value) {
-  final appearance = theme.extension<ConferenceAppearance>();
-  if (appearance == null || appearance.colourBlind) return null;
-  return appearance.brand.areaTints[value.trim().toLowerCase()];
-}
+Color? _programmeAreaTint(ThemeData theme, String value) =>
+    theme.extension<ConferenceAppearance>()?.areaTint(value, theme.brightness);
 
 Color _areaTint(ThemeData theme, String value) =>
-    _officialAreaTint(theme, value) ?? theme.colorScheme.surfaceContainerHigh;
+    _programmeAreaTint(theme, value) ?? theme.colorScheme.surfaceContainerHigh;
 
 Color _areaInk(ThemeData theme, String value) =>
-    _officialAreaTint(theme, value) == null
+    _programmeAreaTint(theme, value) == null ||
+        theme.extension<ConferenceAppearance>()?.colourBlind == true
     ? theme.colorScheme.onSurface
     : theme.extension<ConferenceAppearance>()!.brand.navy;
 
@@ -2582,7 +2987,7 @@ class _ProgrammeDetailMetadata extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final format = _formatLabel(activity);
-    final area = _areaLabel(activity);
+    final area = _visibleCardArea(activity);
     final ratings = Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -2600,17 +3005,11 @@ class _ProgrammeDetailMetadata extends StatelessWidget {
       runSpacing: 6,
       children: [
         if (format.isNotEmpty)
-          _ProgrammeTag(
-            format,
+          ProgrammeFormatBadge(
+            label: format,
+            formatKey: activity.programmeItem.format.slug,
             minHeight: 24,
-            icon: SizedBox.square(
-              dimension: 16,
-              child: FittedBox(
-                child: _FormatIcon(
-                  activity.programmeItem.format.slug ?? format,
-                ),
-              ),
-            ),
+            detailGlyph: true,
           ),
         if (area.isNotEmpty) _AreaTag(activity, minHeight: 24),
       ],
@@ -2645,6 +3044,7 @@ class _CompactFormatIcon extends StatelessWidget {
                 'workshop' => Icons.handyman_outlined,
                 'larp' => Icons.theater_comedy_outlined,
                 'room-party' => Icons.celebration_outlined,
+                'meal' => Icons.restaurant_outlined,
                 _ => Icons.event_note_outlined,
               },
               size: 16,
@@ -2677,6 +3077,7 @@ class _FormatIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final key = format.trim().toLowerCase().replaceAll(' ', '-');
+    if (key == 'meal') return _CompactFormatIcon(key);
     const png = {'presentation', 'conversation', 'workshop', 'larp'};
     const svg = {'panel', 'room-party', 'miscellaneous'};
     if (!png.contains(key) && !svg.contains(key)) {
@@ -2705,6 +3106,58 @@ class _FormatIcon extends StatelessWidget {
   }
 }
 
+/// A real program-format badge, shared by the program views and the settings
+/// preview. An icon-only badge still has a semantic label and a tooltip.
+class ProgrammeFormatBadge extends StatelessWidget {
+  const ProgrammeFormatBadge({
+    super.key,
+    required this.label,
+    this.formatKey,
+    this.showLabel,
+    this.minHeight = 0,
+    this.detailGlyph = false,
+    this.compact = false,
+  });
+
+  final String label;
+  final String? formatKey;
+  final bool? showLabel;
+  final double minHeight;
+  final bool detailGlyph;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final appearance = theme.extension<ConferenceAppearance>();
+    final textVisible = showLabel ?? appearance?.showBadgeText ?? true;
+    final key = formatKey?.trim().isNotEmpty == true ? formatKey! : label;
+    final badge = _ProgrammeTag(
+      label,
+      showLabel: textVisible,
+      compact: compact,
+      fill: appearance?.colourBlind == true
+          ? theme.colorScheme.primaryContainer
+          : null,
+      border: theme.colorScheme.outline,
+      minHeight: minHeight,
+      icon: SizedBox.square(
+        dimension: 16,
+        child: detailGlyph
+            ? FittedBox(child: _FormatIcon(key))
+            : _CompactFormatIcon(key),
+      ),
+    );
+    return Semantics(
+      label: label,
+      excludeSemantics: true,
+      child: textVisible
+          ? badge
+          : Tooltip(message: label, excludeFromSemantics: true, child: badge),
+    );
+  }
+}
+
 class _AreaTag extends StatelessWidget {
   const _AreaTag(this.activity, {this.minHeight = 0});
 
@@ -2715,7 +3168,7 @@ class _AreaTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final area = activity.programmeItem.area;
-    final key = _officialAreaTint(theme, area.slug ?? '') != null
+    final key = _programmeAreaTint(theme, area.slug ?? '') != null
         ? area.slug!
         : area.name;
     return _ProgrammeTag(
@@ -2735,6 +3188,8 @@ class _ProgrammeTag extends StatelessWidget {
     this.icon,
     this.border,
     this.minHeight = 0,
+    this.showLabel = true,
+    this.compact = false,
   });
   final String label;
   final Color? fill;
@@ -2742,6 +3197,8 @@ class _ProgrammeTag extends StatelessWidget {
   final Widget? icon;
   final Color? border;
   final double minHeight;
+  final bool showLabel;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -2759,15 +3216,20 @@ class _ProgrammeTag extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (icon != null) ...[icon!, const SizedBox(width: 4)],
-              Flexible(
-                child: Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: ink ?? theme.colorScheme.onSurface,
+              ?icon,
+              if (showLabel) ...[
+                if (icon != null) const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: compact ? 1 : null,
+                    overflow: compact ? TextOverflow.ellipsis : null,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: ink ?? theme.colorScheme.onSurface,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -2815,13 +3277,14 @@ class ProgrammeActivityRow extends StatelessWidget {
     final saved = controller.isSaved(activity);
     final current = session;
     final format = _formatLabel(activity);
-    final area = _areaLabel(activity);
+    final area = _visibleCardArea(activity);
     final colourBlind =
         theme.extension<ConferenceAppearance>()?.colourBlind ?? false;
-    final formatIcon = _CompactFormatIcon(
-      activity.programmeItem.format.slug?.trim().isNotEmpty == true
-          ? activity.programmeItem.format.slug!
-          : format,
+    final showBadgeText =
+        theme.extension<ConferenceAppearance>()?.showBadgeText ?? true;
+    final formatBadge = ProgrammeFormatBadge(
+      label: format,
+      formatKey: activity.programmeItem.format.slug,
     );
     final clock = DateFormat.Hm(locale);
     final start = current == null
@@ -2843,7 +3306,9 @@ class ProgrammeActivityRow extends StatelessWidget {
     final rowFill = usesAreaColourRow
         ? _programmeRowFill(theme, activity)
         : null;
-    final rowInk = rowFill == null ? null : edition.brand.navy;
+    final rowInk = rowFill == null
+        ? null
+        : (colourBlind ? scheme.onSurface : edition.brand.navy);
     final elapsed = elapsedFraction?.clamp(0.0, 1.0).toDouble();
     final progressLabel = elapsed == null
         ? null
@@ -2857,7 +3322,8 @@ class ProgrammeActivityRow extends StatelessWidget {
         .toDouble();
     final metadata = [
       if (roomGrouped && current != null)
-        DateFormat.EEEE(locale).format(_startTime(current, edition))
+        DateFormat.EEEE(locale)
+            .format(_programmeDay(_startTime(current, edition)))
       else if (location.isNotEmpty)
         location,
       ?progressLabel,
@@ -2907,10 +3373,14 @@ class ProgrammeActivityRow extends StatelessWidget {
                             return _ChronologicalActivityContent(
                               title: activity.title,
                               area: area,
-                              showArea: colourBlind || rowFill == null,
+                              showArea: !colourBlind && rowFill == null,
                               format: format,
-                              formatIcon: formatIcon,
+                              formatBadge: formatBadge,
+                              showBadgeText: showBadgeText,
                               metadata: metadata,
+                              conflictLabel: showConflict
+                                  ? strings.overlap
+                                  : null,
                               roomForSemantics: roomGrouped && current != null
                                   ? (location.isEmpty
                                         ? strings.unpublishedRoom
@@ -2923,17 +3393,12 @@ class ProgrammeActivityRow extends StatelessWidget {
                               ink: rowInk,
                             );
                           }
-                          final showFormatBadge =
-                              colourBlind && format.isNotEmpty;
+                          final showFormatBadge = format.isNotEmpty;
                           final formatFitsUnderTime =
                               showFormatBadge &&
-                              constraints.maxWidth >= 304 &&
-                              textScale.scale(14) <= 16;
-                          final formatBadge = _ProgrammeTag(
-                            format,
-                            icon: formatIcon,
-                            border: scheme.outline,
-                          );
+                              (!showBadgeText ||
+                                  (constraints.maxWidth >= 304 &&
+                                      textScale.scale(14) <= 16));
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -2941,7 +3406,7 @@ class ProgrammeActivityRow extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   SizedBox(
-                                    width: formatFitsUnderTime
+                                    width: formatFitsUnderTime && showBadgeText
                                         ? 126
                                         : timeWidth,
                                     child: Column(
@@ -2967,14 +3432,6 @@ class ProgrammeActivityRow extends StatelessWidget {
                                               ],
                                             ),
                                           ),
-                                        if (format.isNotEmpty &&
-                                            !colourBlind) ...[
-                                          const SizedBox(height: 3),
-                                          Tooltip(
-                                            message: format,
-                                            child: formatIcon,
-                                          ),
-                                        ],
                                         if (formatFitsUnderTime) ...[
                                           const SizedBox(height: 3),
                                           formatBadge,
@@ -2996,7 +3453,7 @@ class ProgrammeActivityRow extends StatelessWidget {
                                               : TextOverflow.ellipsis,
                                           style: theme.textTheme.titleSmall,
                                         ),
-                                        if (area.isEmpty) ...[
+                                        if (colourBlind || area.isEmpty) ...[
                                           if (metadata.isNotEmpty) metadataText,
                                         ] else
                                           LayoutBuilder(
@@ -3131,10 +3588,9 @@ class ProgrammeActivityRow extends StatelessWidget {
 }
 
 Color? _programmeRowFill(ThemeData theme, Activity activity) {
-  final palette = theme.extension<ConferenceAppearance>()?.brand.areaTints;
   final area = activity.programmeItem.area;
-  return palette?[area.slug?.trim().toLowerCase()] ??
-      palette?[area.name.trim().toLowerCase()];
+  return _programmeAreaTint(theme, area.slug ?? '') ??
+      _programmeAreaTint(theme, area.name);
 }
 
 class _ChronologicalActivityContent extends StatelessWidget {
@@ -3143,8 +3599,10 @@ class _ChronologicalActivityContent extends StatelessWidget {
     required this.area,
     required this.showArea,
     required this.format,
-    required this.formatIcon,
+    required this.formatBadge,
+    required this.showBadgeText,
     required this.metadata,
+    required this.conflictLabel,
     this.roomForSemantics,
     required this.start,
     required this.end,
@@ -3157,8 +3615,10 @@ class _ChronologicalActivityContent extends StatelessWidget {
   final String area;
   final bool showArea;
   final String format;
-  final Widget formatIcon;
+  final Widget formatBadge;
+  final bool showBadgeText;
   final String metadata;
+  final String? conflictLabel;
   final String? roomForSemantics;
   final String? start;
   final String? end;
@@ -3194,6 +3654,8 @@ class _ChronologicalActivityContent extends StatelessWidget {
           final badgeWidth = ((constraints.maxWidth - timeWidth) * .63)
               .clamp(36.0, largeText ? 210.0 : 150.0)
               .toDouble();
+          final stackFormat =
+              showBadgeText && (largeText || constraints.maxWidth < 250);
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -3227,23 +3689,38 @@ class _ChronologicalActivityContent extends StatelessWidget {
                         style: detailStyle,
                       ),
                     ),
-                    if (format.isNotEmpty) ...[
+                    if (format.isNotEmpty && !stackFormat) ...[
                       const SizedBox(width: 6),
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: badgeWidth),
-                        child: _ProgrammeTag(
-                          format,
-                          icon: formatIcon,
-                          border: scheme.outline,
-                        ),
+                        child: formatBadge,
                       ),
                     ],
                   ],
+                ),
+              if (format.isNotEmpty && stackFormat)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: timeWidth, top: 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: formatBadge,
+                  ),
                 ),
               if (showArea && area.isNotEmpty)
                 Padding(
                   padding: EdgeInsetsDirectional.only(start: timeWidth),
                   child: Text(area, style: detailStyle),
+                ),
+              if (conflictLabel case final label?)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: timeWidth, top: 4),
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: ink ?? scheme.onSurface,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ),
             ],
           );
@@ -3600,9 +4077,25 @@ String _programmeTimeRange(
 DateTime _startTime(ProgrammeSession session, ConferenceEdition edition) =>
     session.localStart ?? edition.eventTime(session.start);
 
+// Programme groups follow the venue's clock, not the phone's clock. Post-
+// midnight sessions stay with the previous evening until 06:00 venue time.
+DateTime _programmeDay(DateTime venueTime) => DateTime.utc(
+  venueTime.year,
+  venueTime.month,
+  venueTime.day - (venueTime.hour < 6 ? 1 : 0),
+);
+
 String _formatLabel(Activity activity) => activity.programmeItem.format.name;
 
 String _areaLabel(Activity activity) => activity.programmeItem.area.name;
+
+// The meal format badge already identifies these entries; keep the API area
+// for filtering and colors without repeating it on cards or detail screens.
+String _visibleCardArea(Activity activity) {
+  final format = activity.programmeItem.format;
+  final key = (format.slug ?? format.name).trim().toLowerCase();
+  return key == 'meal' ? '' : _areaLabel(activity);
+}
 
 void openActivityDetails(
   BuildContext context,

@@ -1,1 +1,15 @@
-{"place":"Vejen Idrætscenter","source":"https://sportscenterdk.com/omraader/","referencePlanVersion":"2026-01"}
+{
+  "place": "Vejen Idrætscenter",
+  "source": "https://sportscenterdk.com/omraader/",
+  "referencePlanVersion": "2026-01",
+  "venueAssets": {
+    "ground.webp": "https://sportscenterdk.com/wp-content/uploads/2026/01/Oversigtskort-VIC-Stueplan-2026.pdf",
+    "basement.webp": "https://sportscenterdk.com/wp-content/uploads/2026/01/Oversigtskort-VIC-Kaelderplan-2026.pdf"
+  },
+  "hotel": {
+    "place": "Sportshotel Vejen",
+    "source": "https://sportscenterdk.com/wp-content/uploads/2024/06/A4-2023-03-01-Oversigtskort-sportshotel.pdf",
+    "assets": ["hotel-ground.webp", "hotel-first.webp"],
+    "note": "Reference plans only. The KP event area within the hotel is not confirmed."
+  }
+}

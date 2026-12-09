@@ -1,0 +1,12 @@
+# Public event push notifications
+
+Android users enable **Public Event Notifications** under **More → Settings → Notifications**. This asks for system permission and subscribes the installation to kp27-public-updates only after explicit opt-in. The bell in More opens Event updates; Today still links to the same inbox. No My KP sign-in is required.
+
+- Send a notification message with a title and/or body. Android displays it in the background; the foreground shows a banner. The app keeps up to 20 received updates on the device, deduplicates messages by FCM ID, and marks them read when Event updates opens. The in-app More bell counts unread items available to the app, not all OS notifications. Delivery still depends on Android and FCM; this is not a server-synced archive.
+- The topic must carry only public notices, never personal programme changes or account details. The app does not share a token with My KP, and no booking or registration update is sent automatically.
+- For a real end-to-end check, install the Android build on a single test device or an emulator with Google Play services. Enable Public Event Notifications in Settings, then use Firebase Console's **Send test message** targeting that test device only, not the public topic. Verify reception with the app foregrounded and backgrounded, and then tap from the system tray, including after process termination (not Android's Force stop).
+- iOS remote push still needs a Firebase iOS app configuration, Apple push capabilities and a matching APNs authentication key uploaded to Firebase. Browser push needs a secure origin, a messaging service worker and Web Push/VAPID setup. Neither unsupported path prevents opening the app. Local programme reminders are a separate feature.
+
+The test reminder in Settings uses the on-device program-reminder channel and does not register with Firebase or send any public message. On unsupported platforms it shows an in-app preview only. Private automatic notices about changes to an individual’s program require a separate authenticated backend integration; the app does not expose a switch for them yet.
+
+References: [Firebase Flutter setup](https://firebase.google.com/docs/cloud-messaging/flutter/get-started), [message and notification handling](https://firebase.google.com/docs/cloud-messaging/flutter/receive-messages), and [topic messaging](https://firebase.google.com/docs/cloud-messaging/topic-messaging).

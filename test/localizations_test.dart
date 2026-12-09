@@ -16,7 +16,7 @@ void main() {
       for (final code in appLanguages.keys) {
         final strings = await AppLocalizations.delegate.load(Locale(code));
         expect(strings.localeName, code);
-        expect(strings.guideAbout, contains('Knudepunkt'));
+        expect(strings.guideAbout.trim(), isNotEmpty);
         expect(strings.todayWordmark(2027), 'Knudepunkt · 2027');
         expect(strings.saveSession('KP fixture'), contains('KP fixture'));
         expect(strings.bookProgress(1, 2), contains('2'));
@@ -52,11 +52,30 @@ void main() {
 
   test('preference JSON retains language across appearance changes', () {
     final current = AppPreferences.fromJson({'languageCode': 'nn'});
+    expect(current.showBadgeText, isTrue);
+    expect(const AppPreferences().showBadgeText, isTrue);
+    final disabled = current.copyWith(showBadgeText: false);
+    expect(AppPreferences.fromJson(disabled.toJson()).showBadgeText, isFalse);
     final saved = AppPreferences.fromJson(
-      current.copyWith(colourBlind: true).toJson(),
+      current
+          .copyWith(
+            colourBlind: true,
+            showBadgeText: true,
+            hideTimetableTip: true,
+            allowMobileDownloads: true,
+          )
+          .withReminderLead(15)
+          .toJson(),
     );
     expect(saved.languageCode, 'nn');
     expect(saved.colourBlind, isTrue);
+    expect(saved.showBadgeText, isTrue);
+    expect(saved.hideTimetableTip, isTrue);
+    expect(saved.withLanguage('sv').hideTimetableTip, isTrue);
+    expect(saved.allowMobileDownloads, isTrue);
+    expect(saved.reminderLeadMinutes, 15);
+    expect(saved.withLanguage('sv').showBadgeText, isTrue);
+    expect(saved.copyWith(colourBlind: false).showBadgeText, isTrue);
     expect(
       AppPreferences.fromJson({'languageCode': 'xx'}).languageCode,
       isNull,

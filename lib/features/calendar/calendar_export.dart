@@ -3,12 +3,14 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
 import '../programme/programme.dart';
 import 'calendar_event.dart';
 import 'calendar_file_stub.dart'
     if (dart.library.js_interop) 'calendar_file_web.dart';
+import 'calendar_schedule_review.dart';
 
 const _channel = MethodChannel('kp_sk/calendar');
 
@@ -184,14 +186,143 @@ class _CalendarExportButtonState extends State<CalendarExportButton> {
 
 enum _ExportChoice { calendar, file }
 
+Future<bool> _exportEvents(
+  BuildContext context,
+  List<CalendarEvent> events,
+) async {
+  if (events.isEmpty) return false;
+  final strings = AppLocalizations.of(context)!;
+  final choice = await showDialog<_ExportChoice>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(strings.calendarExportConfirm(events.length)),
+      content: Text(strings.calendarExportExplanation),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        if (_native)
+          TextButton(
+            onPressed: () => Navigator.pop(context, _ExportChoice.file),
+            child: Text(strings.calendarExportFile),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(
+            context,
+            _native ? _ExportChoice.calendar : _ExportChoice.file,
+          ),
+          child: Text(
+            _native ? strings.calendarAddSession : strings.calendarExportFile,
+          ),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted || choice == null) return false;
+  if (choice == _ExportChoice.file) {
+    return _exportFile(context, events, strings);
+  }
+
+  try {
+    String? calendarId;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      final calendars = await _channel.invokeListMethod<Object?>('calendars');
+      if (!context.mounted) return false;
+      if (calendars == null || calendars.isEmpty) {
+        return await _offerFile(context, events, strings);
+      }
+      calendarId = await showDialog<String>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text(strings.calendarSelectTitle),
+          children: [
+            for (final calendar in calendars.whereType<Map>())
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, calendar['id']),
+                child: Text(calendar['label'] as String),
+              ),
+          ],
+        ),
+      );
+      if (calendarId == null || !context.mounted) return false;
+    }
+    final saved = await _channel.invokeMethod<int>('addAll', {
+      'calendarId': ?calendarId,
+      'events': events.map((event) => event.toPlatform()).toList(),
+    });
+    if (!context.mounted) return false;
+    if (saved == events.length) {
+      _showMessage(context, strings.calendarExportAdded(saved!));
+      return true;
+    }
+    _showMessage(context, strings.calendarExportFailed);
+    return false;
+  } on PlatformException catch (error) {
+    if (!context.mounted) return false;
+    // Don't suggest re-importing the full file if the native provider may
+    // have committed part of a write before it reported an error.
+    if (error.code == 'calendar_write_uncertain') {
+      _showMessage(context, strings.calendarExportFailed);
+      return false;
+    }
+    return _offerFile(context, events, strings);
+  } on MissingPluginException {
+    if (!context.mounted) return false;
+    return _offerFile(context, events, strings);
+  }
+}
+
+Future<bool> _exportFile(
+  BuildContext context,
+  List<CalendarEvent> events,
+  AppLocalizations strings,
+) async {
+  final exported = await _shareFile(events);
+  if (!exported && context.mounted) {
+    _showMessage(context, strings.calendarExportFailed);
+  }
+  return exported;
+}
+
+Future<bool> _offerFile(
+  BuildContext context,
+  List<CalendarEvent> events,
+  AppLocalizations strings,
+) async {
+  final selected = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(strings.calendarExportFailed),
+      content: Text(strings.calendarDirectUnavailable),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: Text(strings.calendarExportFile),
+        ),
+      ],
+    ),
+  );
+  if (selected != true || !context.mounted) return false;
+  return _exportFile(context, events, strings);
+}
+
 class CalendarProgrammeTile extends StatefulWidget {
   const CalendarProgrammeTile({
     super.key,
     required this.activities,
+    this.edition = ConferenceEdition.kp2027,
     this.sessionGroup = false,
   });
 
   final List<Activity> activities;
+  final ConferenceEdition edition;
   final bool sessionGroup;
 
   @override
@@ -201,147 +332,57 @@ class CalendarProgrammeTile extends StatefulWidget {
 class _CalendarProgrammeTileState extends State<CalendarProgrammeTile> {
   bool _busy = false;
 
-  Future<void> _export(List<CalendarEvent> events) async {
+  Future<void> _open(List<CalendarEvent> events) async {
     if (_busy || events.isEmpty) return;
     setState(() => _busy = true);
-    final strings = AppLocalizations.of(context)!;
     try {
-      final choice = await showDialog<_ExportChoice>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(strings.calendarExportConfirm(events.length)),
-          content: Text(strings.calendarExportExplanation),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-            ),
-            if (_native)
-              TextButton(
-                onPressed: () => Navigator.pop(context, _ExportChoice.file),
-                child: Text(strings.calendarExportFile),
-              ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                context,
-                _native ? _ExportChoice.calendar : _ExportChoice.file,
-              ),
-              child: Text(
-                _native
-                    ? strings.calendarAddSession
-                    : strings.calendarExportFile,
-              ),
-            ),
-          ],
-        ),
-      );
-      if (!mounted || choice == null) return;
-      if (choice == _ExportChoice.file) {
-        if (!await _shareFile(events) && mounted) {
-          _showMessage(context, strings.calendarExportFailed);
-        }
-        return;
-      }
-
-      try {
-        String? calendarId;
-        if (defaultTargetPlatform == TargetPlatform.android) {
-          final calendars = await _channel.invokeListMethod<Object?>(
-            'calendars',
-          );
-          if (!mounted) return;
-          if (calendars == null || calendars.isEmpty) {
-            await _offerFile(events, strings);
-            return;
-          }
-          calendarId = await showDialog<String>(
-            context: context,
-            builder: (context) => SimpleDialog(
-              title: Text(strings.calendarSelectTitle),
-              children: [
-                for (final calendar in calendars.whereType<Map>())
-                  SimpleDialogOption(
-                    onPressed: () => Navigator.pop(context, calendar['id']),
-                    child: Text(calendar['label'] as String),
-                  ),
-              ],
-            ),
-          );
-          if (calendarId == null || !mounted) return;
-        }
-        final saved = await _channel.invokeMethod<int>('addAll', {
-          'calendarId': ?calendarId,
-          'events': events.map((event) => event.toPlatform()).toList(),
-        });
-        if (!mounted) return;
-        if (saved == events.length) {
-          _showMessage(context, strings.calendarExportAdded(saved!));
-        } else {
-          _showMessage(context, strings.calendarExportFailed);
-        }
-      } on PlatformException catch (error) {
-        if (!mounted) return;
-        // Don't suggest re-importing the full file if the native provider may
-        // have committed part of a write before it reported an error.
-        if (error.code == 'calendar_write_uncertain') {
-          _showMessage(context, strings.calendarExportFailed);
-        } else {
-          await _offerFile(events, strings);
-        }
-      } on MissingPluginException {
-        if (mounted) await _offerFile(events, strings);
+      if (widget.sessionGroup) {
+        await _exportEvents(context, events);
+      } else {
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (context) =>
+                CalendarScheduleReview(events: events, onExport: _exportEvents),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _offerFile(
-    List<CalendarEvent> events,
-    AppLocalizations strings,
-  ) async {
-    final selected = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(strings.calendarExportFailed),
-        content: Text(strings.calendarDirectUnavailable),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(strings.calendarExportFile),
-          ),
-        ],
-      ),
-    );
-    if (selected == true && mounted && !await _shareFile(events) && mounted) {
-      _showMessage(context, strings.calendarExportFailed);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final events = calendarEvents(widget.activities);
+    final events = calendarEvents(
+      widget.activities.where((activity) => activity.programmeItem.approved),
+      eventLocalTime: widget.edition.eventTime,
+    );
     if (widget.sessionGroup) {
       if (events.length < 2) return const SizedBox.shrink();
       return OutlinedButton.icon(
-        onPressed: _busy ? null : () => _export(events),
+        onPressed: _busy ? null : () => _open(events),
         icon: const Icon(Icons.event_available_outlined),
         label: Text(strings.calendarAddAllSessions),
         style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
       );
     }
-    return ListTile(
-      leading: const Icon(Icons.calendar_today_outlined),
-      title: Text(strings.calendarExportAll),
-      subtitle: events.isEmpty ? Text(strings.calendarExportEmpty) : null,
-      trailing: const Icon(Icons.chevron_right),
-      enabled: events.isNotEmpty && !_busy,
-      onTap: events.isNotEmpty && !_busy ? () => _export(events) : null,
+    return Material(
+      color: Theme.of(context).colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: const Icon(Icons.calendar_today_outlined),
+        title: Text(strings.calendarExportMySchedule),
+        subtitle: Text(
+          events.isEmpty
+              ? strings.calendarExportEmpty
+              : strings.calendarReviewTileSubtitle,
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        enabled: events.isNotEmpty && !_busy,
+        onTap: events.isNotEmpty && !_busy ? () => _open(events) : null,
+      ),
     );
   }
 }

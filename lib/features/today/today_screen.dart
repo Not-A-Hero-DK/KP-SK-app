@@ -1,36 +1,38 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
 import '../programme/programme.dart';
 import '../programme/programme_screen.dart';
+import 'today_announcements.dart';
+import 'today_news_card.dart';
 
 class TodayScreen extends StatefulWidget {
   const TodayScreen({
     super.key,
     required this.edition,
     required this.controller,
-    required this.onProgramme,
-    required this.onSavedProgramme,
-    required this.onMap,
+    this.announcements = const [],
+    this.dismissedNewsIds = const {},
+    this.onDismissNews,
+    this.onAboutApp,
     this.onUpdates,
-    this.onOffline,
     this.active = true,
     this.now = DateTime.now,
   });
 
   final ConferenceEdition edition;
   final ProgrammeController controller;
-  final VoidCallback onProgramme;
-  final VoidCallback onSavedProgramme;
-  final VoidCallback onMap;
+  final List<TodayAnnouncement> announcements;
+  final Set<String> dismissedNewsIds;
+  final ValueChanged<String>? onDismissNews;
+  final VoidCallback? onAboutApp;
   final VoidCallback? onUpdates;
-  final VoidCallback? onOffline;
   final bool active;
   final DateTime Function() now;
 
@@ -203,72 +205,73 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       clock.format(followingLocalHour.subtract(const Duration(minutes: 1))),
     ].join('–');
 
+    final currentAnnouncement = widget.announcements
+        .where((item) => !widget.dismissedNewsIds.contains('feed:${item.id}'))
+        .firstOrNull;
+    final welcomeId = 'welcome:kp-${edition.year}:v1';
+    final newsId = currentAnnouncement != null
+        ? 'feed:${currentAnnouncement.id}'
+        : widget.onAboutApp != null &&
+              !widget.dismissedNewsIds.contains(welcomeId)
+        ? welcomeId
+        : null;
+
     return ListView(
       key: const Key('today-scroll'),
       children: [
-        ColoredBox(
-          color: scheme.surfaceContainerLow,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _heading(
-                            strings.appTitle,
-                            theme.textTheme.headlineSmall,
-                          ),
-                          Text(
-                            during
-                                ? strings.todayLocalTime(
-                                    date.format(local),
-                                    clock.format(local),
-                                  )
-                                : strings.mainVenue,
-                            style: StitchType.mono(theme.textTheme.labelMedium)
-                                .copyWith(color: scheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (widget.onUpdates != null)
-                      IconButton(
-                        key: const Key('today-event-updates'),
-                        tooltip: strings.guideEventUpdates,
-                        onPressed: widget.onUpdates,
-                        icon: const Icon(Icons.notifications_none_rounded),
-                      ),
-                  ],
+        ConferencePageHeader(
+          brand: edition.brand,
+          title: strings.appTitle,
+          trailing: widget.onUpdates == null
+              ? null
+              : IconButton(
+                  key: const Key('today-event-updates'),
+                  tooltip: strings.guideEventUpdates,
+                  style: IconButton.styleFrom(
+                    foregroundColor: edition.brand.white,
+                  ),
+                  onPressed: widget.onUpdates,
+                  icon: const Icon(Icons.notifications_none_rounded),
                 ),
-              ),
-              const Divider(height: 1),
-            ],
-          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (newsId != null) ...[
+                TodayNewsCard(
+                  key: ValueKey(newsId),
+                  brand: edition.brand,
+                  label: currentAnnouncement == null
+                      ? strings.todayWelcomeLabel
+                      : strings.todayNewsLabel,
+                  title:
+                      currentAnnouncement?.title ?? strings.todayWelcomeTitle,
+                  body: currentAnnouncement?.body ?? strings.todayWelcomeBody,
+                  closeLabel: strings.todayDismissNews,
+                  onDismiss: widget.onDismissNews == null
+                      ? null
+                      : () => widget.onDismissNews!(newsId),
+                  actionLabel: currentAnnouncement == null
+                      ? strings.guideAbout
+                      : null,
+                  onAction: currentAnnouncement == null
+                      ? widget.onAboutApp
+                      : null,
+                ),
+                const SizedBox(height: 20),
+              ],
               if (during && controller.loadFailed)
                 _TodayNotice(
                   icon: Icons.cloud_off_outlined,
                   text: hasVisibleFeed
                       ? strings.cachedProgrammeRefreshFailed
                       : strings.liveProgrammeError,
-                  action: hasVisibleFeed && widget.onOffline != null
-                      ? TextButton(
-                          onPressed: widget.onOffline,
-                          child: Text(strings.offlineGuideTitle),
-                        )
-                      : TextButton(
-                          onPressed: controller.refresh,
-                          child: Text(strings.retry),
-                        ),
+                  action: TextButton(
+                    onPressed: controller.loading ? null : controller.refresh,
+                    child: Text(strings.retry),
+                  ),
                 )
               else if (during && controller.loading && !hasVisibleFeed)
                 _TodayNotice(
@@ -285,6 +288,18 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                   icon: Icons.cloud_off_outlined,
                   text: strings.programmeBackendUnavailable,
                 ),
+              if (during) ...[
+                Text(
+                  strings.todayLocalTime(
+                    date.format(local),
+                    clock.format(local),
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               _TodaySection(
                 heading: strings.happeningNow,
                 surfaceKey: const Key('today-now-surface'),
@@ -310,37 +325,6 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                 emptyText: nextEmpty,
                 edition: edition,
                 controller: controller,
-              ),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: widget.onProgramme,
-                icon: const Icon(Icons.event_note_outlined),
-                label: Text(strings.browseProgramme),
-              ),
-              const SizedBox(height: 8),
-              _TodayPair(
-                minWidth: 340,
-                gap: 8,
-                first: OutlinedButton.icon(
-                  key: const Key('today-schedule-shortcut'),
-                  onPressed: widget.onSavedProgramme,
-                  icon: const Icon(Icons.star_outline_rounded),
-                  label: Text(strings.mySchedule),
-                ),
-                second: OutlinedButton.icon(
-                  key: const Key('today-map-shortcut'),
-                  onPressed: widget.onMap,
-                  icon: const Icon(Icons.map_outlined),
-                  label: Text(strings.todayMapShortcut),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                strings.todayOfflineStarHint,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
               ),
             ],
           ),
@@ -509,41 +493,4 @@ class _TodayNotice extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Stack the shortcuts if space or text scaling makes two columns cramped.
-class _TodayPair extends StatelessWidget {
-  const _TodayPair({
-    required this.minWidth,
-    required this.gap,
-    required this.first,
-    required this.second,
-  });
-
-  final double minWidth, gap;
-  final Widget first, second;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-      if (box.maxWidth < minWidth * math.max(1, scale)) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            first,
-            SizedBox(height: gap),
-            second,
-          ],
-        );
-      }
-      return Row(
-        children: [
-          Expanded(child: first),
-          SizedBox(width: gap),
-          Expanded(child: second),
-        ],
-      );
-    },
-  );
 }

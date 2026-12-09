@@ -10,6 +10,7 @@ class ConferenceBrand {
     required this.black,
     required this.white,
     this.areaTints = const {},
+    this.accessibleAreaAnchors = const {},
     this.spaceArtwork = false,
     this.darkFocusColour,
   });
@@ -22,6 +23,16 @@ class ConferenceBrand {
     black: Color(0xff000000),
     white: Color(0xffffffff),
     areaTints: kp27AreaTints,
+    accessibleAreaAnchors: {
+      // From Paul Tol's vibrant qualitative palette:
+      // https://sronpersonalpages.nl/~pault/data/colourschemes.pdf
+      // These are tint anchors; names remain visible independent of their hue.
+      'recreational': Color(0xffee3377),
+      'operation': Color(0xffee7733),
+      'engineering': Color(0xff009988),
+      'navigation': Color(0xffbbbbbb),
+      'research': Color(0xff0077bb),
+    },
     spaceArtwork: true,
     darkFocusColour: Color(0xff7bb3e0),
   );
@@ -37,6 +48,7 @@ class ConferenceBrand {
 
   final Color navy, blue, muted, red, black, white;
   final Map<String, Color> areaTints;
+  final Map<String, Color> accessibleAreaAnchors;
   final bool spaceArtwork;
   final Color? darkFocusColour;
 }
@@ -60,17 +72,34 @@ abstract final class StitchType {
 class ConferenceAppearance extends ThemeExtension<ConferenceAppearance> {
   const ConferenceAppearance({
     required this.colourBlind,
+    this.showBadgeText = true,
     this.brand = ConferenceBrand.kp27,
   });
 
   final bool colourBlind;
+  final bool showBadgeText;
   final ConferenceBrand brand;
 
+  Color? areaTint(String value, Brightness brightness) {
+    final key = value.trim().toLowerCase();
+    if (!colourBlind) return brand.areaTints[key];
+    final anchor = brand.accessibleAreaAnchors[key];
+    if (anchor == null) return null;
+    final dark = brightness == Brightness.dark;
+    return Color.lerp(
+      dark ? brand.navy : brand.white,
+      anchor,
+      dark ? .40 : .23,
+    );
+  }
+
   @override
-  ConferenceAppearance copyWith({bool? colourBlind}) => ConferenceAppearance(
-    colourBlind: colourBlind ?? this.colourBlind,
-    brand: brand,
-  );
+  ConferenceAppearance copyWith({bool? colourBlind, bool? showBadgeText}) =>
+      ConferenceAppearance(
+        colourBlind: colourBlind ?? this.colourBlind,
+        showBadgeText: showBadgeText ?? this.showBadgeText,
+        brand: brand,
+      );
 
   @override
   ConferenceAppearance lerp(ConferenceAppearance? other, double t) =>
@@ -194,19 +223,34 @@ class ConferenceEdition {
     );
   }
 
-  ThemeData theme(Brightness brightness, {bool colourBlind = false}) {
+  ThemeData theme(
+    Brightness brightness, {
+    bool colourBlind = false,
+    bool showBadgeText = true,
+  }) {
     final dark = brightness == Brightness.dark;
     final ink = dark ? brand.white : brand.navy;
     final paper = dark ? brand.navy : brand.white;
     Color tint(Color colour, double amount) =>
         Color.lerp(paper, colour, amount)!;
-    final emphasis = dark
-        ? tint(brand.muted, colourBlind ? .15 : .40)
-        : tint(brand.blue, colourBlind ? .14 : .18);
-    final primary = dark
-        ? Color.lerp(brand.muted, brand.white, colourBlind ? .55 : .32)!
-        : Color.lerp(brand.blue, brand.black, colourBlind ? .20 : 0)!;
-    final error = dark
+    // Alternate controls use Tol-inspired blue and warm amber, with light
+    // and dark variants tuned independently for the app's foregrounds.
+    final accessibleBlue = dark
+        ? const Color(0xff88ccee)
+        : const Color(0xff004488);
+    final emphasis = colourBlind
+        ? tint(accessibleBlue, dark ? .23 : .12)
+        : dark
+        ? tint(brand.muted, .40)
+        : tint(brand.blue, .18);
+    final primary = colourBlind
+        ? accessibleBlue
+        : dark
+        ? Color.lerp(brand.muted, brand.white, .32)!
+        : brand.blue;
+    final error = colourBlind
+        ? (dark ? const Color(0xffffcc83) : const Color(0xff763b00))
+        : dark
         ? Color.lerp(brand.red, brand.white, .65)!
         : Color.lerp(brand.red, brand.black, .32)!;
     final scheme =
@@ -236,10 +280,14 @@ class ConferenceEdition {
           outlineVariant: tint(brand.muted, dark ? .42 : .36),
           error: error,
           onError: paper,
-          errorContainer: tint(brand.red, dark ? .25 : .10),
+          errorContainer: colourBlind
+              ? (dark ? const Color(0xff4a2800) : const Color(0xfffff0d7))
+              : tint(brand.red, dark ? .25 : .10),
           onErrorContainer: ink,
         );
-    final focusColour = dark
+    final focusColour = colourBlind
+        ? (dark ? const Color(0xffddaa33) : const Color(0xff733b00))
+        : dark
         ? brand.darkFocusColour ?? scheme.primary
         : brand.blue;
     final focusSide = WidgetStateProperty.resolveWith<BorderSide?>(
@@ -254,7 +302,11 @@ class ConferenceEdition {
       fontFamily: StitchType.textFamily,
       useMaterial3: true,
       extensions: [
-        ConferenceAppearance(colourBlind: colourBlind, brand: brand),
+        ConferenceAppearance(
+          colourBlind: colourBlind,
+          showBadgeText: showBadgeText,
+          brand: brand,
+        ),
       ],
     );
     return base.copyWith(
@@ -274,7 +326,7 @@ class ConferenceEdition {
       filledButtonTheme: FilledButtonThemeData(
         style:
             FilledButton.styleFrom(
-              foregroundColor: brand.white,
+              foregroundColor: colourBlind ? scheme.onPrimary : brand.white,
               disabledForegroundColor: scheme.onSurfaceVariant,
               overlayColor: Colors.transparent,
               minimumSize: const Size(48, 48),
@@ -285,6 +337,15 @@ class ConferenceEdition {
               backgroundColor: WidgetStateProperty.resolveWith((states) {
                 if (states.contains(WidgetState.disabled)) {
                   return scheme.surfaceContainerHighest;
+                }
+                if (colourBlind) {
+                  final amount = states.contains(WidgetState.pressed)
+                      ? .17
+                      : states.contains(WidgetState.hovered)
+                      ? .09
+                      : 0.0;
+                  final shade = dark ? brand.black : scheme.onPrimary;
+                  return Color.lerp(accessibleBlue, shade, amount);
                 }
                 // Keep the original bright red for accents. Its white-text
                 // contrast is too low for the filled button's regular label.

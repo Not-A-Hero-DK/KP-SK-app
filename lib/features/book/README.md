@@ -18,7 +18,10 @@ separate test server enables CORS only for these). This localhost-only
 tool is not for deployment.
 
 In Book, check for updates, install v2, and reopen after stopping the server
-to verify the update remains available offline. In Chapter I, the last
+to verify the update remains available offline. The default is to confirm
+before downloading unless a Wi-Fi or wired connection is reported. Browsers
+cannot reliably report the connection type, so expect a one-time confirmation
+per download with the default preference. In Chapter I, the last
 paragraph notes that it is the local update fixture. The app retains the
 bundled v1 if there is no valid cached revision.
 
@@ -42,5 +45,8 @@ A future test manifest can use this shape:
 
 Off loopback, use HTTPS. The manifest and EPUB must share an origin;
 redirects, bad sizes, digest failures and malformed books are refused. No
-backend, publishing, background updates, cellular prompts, or PDF handling
-are introduced by this test fixture.
+backend, publishing, background updates, or PDF handling are introduced by
+this test fixture. Checking the small manifest is a separate manual action;
+the network check is applied before downloading the EPUB, and does not
+guarantee Internet reachability or bind the transfer to a network if it
+changes after the download has started.

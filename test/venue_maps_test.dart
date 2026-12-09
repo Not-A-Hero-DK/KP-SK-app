@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/features/venue/venue_maps_screen.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,9 +16,9 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('an unapproved preview is hidden when previews are disabled', () async {
-    final bundle = _VenueBundle({}, previews: VenueFloor.values.toSet());
+    final bundle = _VenueBundle({}, previews: VenueFloor.floorPlans.toSet());
     expect(await bundledVenueFloors(bundle, allowPreview: false), isEmpty);
-    expect(await bundledVenueFloors(bundle), VenueFloor.values.toSet());
+    expect(await bundledVenueFloors(bundle), VenueFloor.floorPlans.toSet());
     expect(
       await loadBundledFloor(bundle, VenueFloor.basement, allowPreview: false),
       isNull,
@@ -25,25 +26,198 @@ void main() {
     expect(await loadBundledFloor(bundle, VenueFloor.basement), _sampleImage);
   });
 
-  if (const bool.fromEnvironment('KP_EXPECT_LOCAL_VENUE_PREVIEW')) {
-    test(
-      'both actual bundled local maps decode to full-size images offline',
-      () async {
-        expect(await bundledVenueFloors(rootBundle), VenueFloor.values.toSet());
-        for (final floor in VenueFloor.values) {
-          final bytes = await loadBundledFloor(rootBundle, floor);
-          expect(bytes, isNotNull);
-          expect(bytes!.length, greaterThan(100000));
-          final codec = await ui.instantiateImageCodec(bytes);
-          final frame = await codec.getNextFrame();
-          expect(frame.image.width, greaterThan(1000));
-          expect(frame.image.height, greaterThan(1000));
-          frame.image.dispose();
-          codec.dispose();
-        }
-      },
+  test(
+    'the packaged venue and hotel floors load without debug previews',
+    () async {
+      final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+      final venueMaps = manifest
+          .listAssets()
+          .where(
+            (key) => key.startsWith('assets/venue/') && key.endsWith('.webp'),
+          )
+          .toSet();
+      expect(
+        venueMaps,
+        VenueFloor.floorPlans.map((floor) => floor.asset).toSet(),
+      );
+      expect(
+        await bundledVenueFloors(rootBundle, allowPreview: false),
+        VenueFloor.floorPlans.toSet(),
+      );
+      for (final floor in VenueFloor.floorPlans) {
+        final bytes = await loadBundledFloor(
+          rootBundle,
+          floor,
+          allowPreview: false,
+        );
+        expect(bytes, isNotNull);
+        final codec = await ui.instantiateImageCodec(bytes!);
+        final frame = await codec.getNextFrame();
+        expect(frame.image.width, greaterThan(1000));
+        expect(frame.image.height, greaterThan(1000));
+        frame.image.dispose();
+        codec.dispose();
+      }
+    },
+  );
+
+  testWidgets('area map is separate and never fetches imagery in-app', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final opened = <Uri>[];
+    final requested = <VenueFloor>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: VenueMapsScreen(
+          openLink: (uri) async {
+            opened.add(uri);
+            return true;
+          },
+          loadFloor: (floor) async {
+            requested.add(floor);
+            return _sampleImage;
+          },
+        ),
+      ),
     );
-  }
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer).hitTestable(), findsOneWidget);
+    expect(find.text('Satellite'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('venue-map-basement')));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const Key('venue-area-action'));
+    await tester.scrollUntilVisible(action, 250);
+    await tester.pumpAndSettle();
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(
+      find.text('Choose a view to open online in Google Maps.'),
+      findsOneWidget,
+    );
+    expect(find.text('Danhostel Vejen Sport'), findsOneWidget);
+    expect(opened, isEmpty);
+    await tester.tap(find.text('Satellite'));
+    expect(opened.single.host, 'www.google.com');
+    expect(opened.single.queryParameters['basemap'], 'satellite');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Image>(find.byType(Image)).semanticLabel, 'Basement');
+    expect(requested, [VenueFloor.ground, VenueFloor.basement]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('map choices use program-style selection without checkmarks', (
+    tester,
+  ) async {
+    // Use real glyph widths rather than Flutter's fixed-width Ahem test font.
+    await tester.runAsync(() async {
+      final font = FontLoader(StitchType.textFamily)
+        ..addFont(rootBundle.load('assets/fonts/Montserrat.ttf'));
+      await font.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(360, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: ConferenceEdition.kp2027.theme(Brightness.light),
+        home: VenueMapsScreen(loadFloor: (_) async => _sampleImage),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final mainVenue = find.byKey(const Key('venue-map-mainVenue'));
+    expect(mainVenue.hitTestable(), findsOneWidget);
+    expect(find.byType(InteractiveViewer).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('campus-open-google-maps')), findsNothing);
+    expect(find.text('Campus overview'), findsNothing);
+    final ground = find.byKey(const Key('venue-map-ground'));
+    final basement = find.byKey(const Key('venue-map-basement'));
+    final hotel = find.byKey(const Key('venue-map-hotel'));
+    final hostel = find.byKey(const Key('venue-map-hostel'));
+    bool? selected(Finder tab) =>
+        tester.widget<Semantics>(tab).properties.selected;
+    TextDecoration? decoration(Finder tab) => tester
+        .widget<Text>(find.descendant(of: tab, matching: find.byType(Text)))
+        .style
+        ?.decoration;
+
+    expect(ground, findsOneWidget);
+    expect(basement, findsOneWidget);
+    expect(hotel, findsOneWidget);
+    expect(hostel, findsOneWidget);
+    expect(selected(ground), isTrue);
+    expect(selected(basement), isFalse);
+    expect(selected(hostel), isFalse);
+    expect(decoration(ground), TextDecoration.underline);
+    expect(decoration(basement), TextDecoration.none);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byIcon(Icons.check), findsNothing);
+    expect(selected(hotel), isFalse);
+    expect(tester.getTopLeft(ground).dy, tester.getTopLeft(basement).dy);
+    expect(selected(mainVenue), isTrue);
+    final widths = [
+      for (final tab in [ground, basement]) tester.getSize(tab).width,
+    ];
+
+    await tester.ensureVisible(basement);
+    await tester.pumpAndSettle();
+    await tester.tap(basement);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(ground).dy, tester.getTopLeft(basement).dy);
+    expect(selected(ground), isFalse);
+    expect(selected(basement), isTrue);
+    expect(decoration(ground), TextDecoration.none);
+    expect(decoration(basement), TextDecoration.underline);
+    expect([
+      for (final tab in [ground, basement]) tester.getSize(tab).width,
+    ], widths);
+  });
+
+  testWidgets('map choices stack without clipping at 320 dp and 200% text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(2)),
+          child: child!,
+        ),
+        home: VenueMapsScreen(loadFloor: (_) async => _sampleImage),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('venue-map-hostel')),
+      250,
+    );
+    await tester.pumpAndSettle();
+    final choices = [
+      for (final name in ['mainVenue', 'hotel', 'hostel'])
+        tester.getRect(find.byKey(ValueKey('venue-map-$name'))),
+    ];
+    expect(choices[1].top - choices[0].bottom, 8);
+    expect(choices[2].top - choices[1].bottom, 8);
+    for (final choice in choices) {
+      expect(choice.width, 288);
+      expect(choice.height, greaterThanOrEqualTo(48));
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('partial maps remain usable without an offline badge', (
     tester,
@@ -60,13 +234,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Available offline'), findsNothing);
+    await tester.scrollUntilVisible(find.byType(InteractiveViewer), 240);
+    await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
   });
 
   testWidgets('viewer opens, switches and labels two bundled test maps', (
     tester,
   ) async {
-    final bundle = _VenueBundle({}, previews: VenueFloor.values.toSet());
+    final bundle = _VenueBundle({}, previews: VenueFloor.floorPlans.toSet());
     await tester.pumpWidget(
       DefaultAssetBundle(
         bundle: bundle,
@@ -80,13 +256,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Venue & room maps'), findsOneWidget);
     expect(find.text('Available offline'), findsNothing);
+    await tester.scrollUntilVisible(find.byType(InteractiveViewer), 240);
+    await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
     final zoom = tester
         .widget<InteractiveViewer>(find.byType(InteractiveViewer))
         .transformationController!;
+    await tester.ensureVisible(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Zoom in'));
     expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Basement'));
+    final basement = find.byKey(const Key('venue-map-basement'));
+    await tester.dragFrom(
+      tester.getTopLeft(find.byType(ListView)) + const Offset(8, 160),
+      const Offset(0, 650),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(basement);
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
     expect(zoom.value.getMaxScaleOnAxis(), 1);
@@ -101,7 +287,7 @@ void main() {
   });
 
   testWidgets(
-    'full-screen map rotates in portrait and zooms with two touches',
+    'map pinches in preview and opens a rotatable full-screen view on tap',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -115,9 +301,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Open full screen'));
-      await tester.pumpAndSettle();
+      expect(find.text('Open full screen'), findsNothing);
       final viewer = find.byType(InteractiveViewer);
+      await tester.scrollUntilVisible(viewer, 240);
+      await tester.ensureVisible(viewer);
+      await tester.pumpAndSettle();
+      final previewZoom = tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!;
+      await _pinchOpen(tester, viewer);
+      expect(previewZoom.value.getMaxScaleOnAxis(), greaterThan(1));
+      expect(find.text('Venue & room maps'), findsOneWidget);
+      await tester.tap(viewer);
+      await tester.pumpAndSettle();
       expect(
         tester.widget<RotatedBox>(find.byType(RotatedBox)).quarterTurns,
         1,
@@ -126,23 +322,8 @@ void main() {
           .widget<InteractiveViewer>(viewer)
           .transformationController!;
       expect(tester.getSize(viewer).width, 390);
-      final center = tester.getCenter(viewer);
-      final first = await tester.startGesture(
-        center - const Offset(30, 0),
-        pointer: 1,
-      );
-      final second = await tester.startGesture(
-        center + const Offset(30, 0),
-        pointer: 2,
-      );
-      await first.moveBy(const Offset(-35, 0));
-      await second.moveBy(const Offset(35, 0));
-      await first.moveBy(const Offset(-35, 0));
-      await second.moveBy(const Offset(35, 0));
-      await tester.pump();
+      await _pinchOpen(tester, viewer);
       expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
-      await first.up();
-      await second.up();
       await tester.tap(find.byTooltip('Rotate map'));
       await tester.pumpAndSettle();
       expect(zoom.value.getMaxScaleOnAxis(), 1);
@@ -152,7 +333,8 @@ void main() {
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Open full screen'), findsOneWidget);
+      expect(find.text('Venue & room maps'), findsOneWidget);
+      expect(find.text('Open full screen'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -174,11 +356,26 @@ void main() {
     expect(tester.getSize(map).width, lessThan(740));
     expect(tester.getCenter(map).dx, 720);
     expect(find.textContaining('controls to zoom'), findsOneWidget);
+    final zoomIn = find.byTooltip('Zoom in');
+    await tester.ensureVisible(zoomIn);
+    await tester.pumpAndSettle();
+    final zoomOut = find.byTooltip('Zoom out');
+    final reset = find.byTooltip('Reset zoom');
+    final mapBottom = tester.getRect(map).bottom;
+    for (final control in [zoomIn, zoomOut, reset]) {
+      expect(tester.getRect(control).top, greaterThanOrEqualTo(mapBottom));
+    }
     final zoom = tester
         .widget<InteractiveViewer>(map)
         .transformationController!;
-    await tester.tap(find.byTooltip('Zoom in'));
-    expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
+    await tester.tap(zoomIn);
+    await tester.tap(zoomIn);
+    final zoomed = zoom.value.getMaxScaleOnAxis();
+    expect(zoomed, greaterThan(1));
+    await tester.tap(zoomOut);
+    expect(zoom.value.getMaxScaleOnAxis(), lessThan(zoomed));
+    await tester.tap(reset);
+    expect(zoom.value.getMaxScaleOnAxis(), 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -207,13 +404,23 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byType(InteractiveViewer), 240);
+      await tester.pumpAndSettle();
       expect(find.byType(InteractiveViewer), findsOneWidget);
       final zoom = tester
           .widget<InteractiveViewer>(find.byType(InteractiveViewer))
           .transformationController!;
+      await tester.ensureVisible(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Zoom in'));
       expect(zoom.value.getMaxScaleOnAxis(), greaterThan(1));
-      await tester.tap(find.widgetWithText(ChoiceChip, 'Basement'));
+      final basement = find.byKey(const Key('venue-map-basement'));
+      await tester.dragFrom(
+        tester.getTopLeft(find.byType(ListView)) + const Offset(8, 160),
+        const Offset(0, 650),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(basement);
       await tester.pumpAndSettle();
       expect(
         find.text('This floor plan is not included in this build.'),
@@ -223,6 +430,25 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+Future<void> _pinchOpen(WidgetTester tester, Finder viewer) async {
+  final center = tester.getCenter(viewer);
+  final first = await tester.startGesture(
+    center - const Offset(30, 0),
+    pointer: 1,
+  );
+  final second = await tester.startGesture(
+    center + const Offset(30, 0),
+    pointer: 2,
+  );
+  await first.moveBy(const Offset(-35, 0));
+  await second.moveBy(const Offset(35, 0));
+  await first.moveBy(const Offset(-35, 0));
+  await second.moveBy(const Offset(35, 0));
+  await tester.pump();
+  await first.up();
+  await second.up();
 }
 
 class _VenueBundle extends CachingAssetBundle {

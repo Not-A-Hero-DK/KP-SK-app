@@ -5,6 +5,53 @@ import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('Danish 320 dp Settings keeps text controls usable at 200%', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 700));
+    final prefs = ValueNotifier(const AppPreferences());
+    addTearDown(prefs.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: const [Locale('da')],
+        locale: const Locale('da'),
+        theme: ThemeData.dark(),
+        home: SettingsScreen(
+          preferences: prefs,
+          onChanged: (next) async {
+            prefs.value = next;
+            return true;
+          },
+          showDownloads: () {},
+          requestReminderPermission: () async => true,
+        ),
+      ),
+    );
+    final list = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final increase = find.byKey(const Key('app-text-size-increase'));
+    await tester.dragUntilVisible(
+      increase.hitTestable(),
+      list,
+      const Offset(0, -180),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(increase);
+    await tester.pumpAndSettle();
+    expect(prefs.value.appTextPercent, 115);
+    expect(find.text('Tekststørrelse i appen'), findsOneWidget);
+    expect(find.text('Find din næste aktivitet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Stitch Settings groups real controls and fits narrow large text',
     (tester) async {
@@ -26,23 +73,48 @@ void main() {
               preferences.value = value;
               return true;
             },
-            showOfflineGuide: () => openedOffline = true,
+            showDownloads: () => openedOffline = true,
           ),
         ),
       );
       await tester.pumpAndSettle();
       final list = find.byType(Scrollable).first;
-      expect(find.text('Appearance & accessibility'), findsOneWidget);
+      expect(find.text('Preferences'), findsOneWidget);
       final dark = find.widgetWithText(ChoiceChip, 'Dark');
       await tester.scrollUntilVisible(dark, 100, scrollable: list);
       await tester.tap(dark);
       await tester.pumpAndSettle();
-      final switchTile = find.byType(SwitchListTile);
-      await tester.scrollUntilVisible(switchTile, 100, scrollable: list);
+      final switchTile = find.descendant(
+        of: find.byKey(const Key('settings-accessibility-panel')),
+        matching: find.byKey(const Key('colour-blind-palette')),
+      );
+      await tester.dragUntilVisible(
+        switchTile.hitTestable(),
+        list,
+        const Offset(0, -120),
+      );
       await tester.tap(switchTile);
       await tester.pumpAndSettle();
       expect(preferences.value.themeMode, ThemeMode.dark);
       expect(preferences.value.colourBlind, isTrue);
+      expect(preferences.value.showBadgeText, isTrue);
+      final badgeSwitch = find.byKey(const Key('show-badge-text'));
+      final preview = find.byKey(const Key('programme-format-badge-preview'));
+      await tester.dragUntilVisible(
+        badgeSwitch.hitTestable(),
+        list,
+        const Offset(0, 120),
+      );
+      expect(preview, findsNothing);
+      await tester.tap(badgeSwitch.hitTestable());
+      await tester.pumpAndSettle();
+      expect(preferences.value.showBadgeText, isFalse);
+      expect(preferences.value.colourBlind, isTrue);
+      await tester.tap(badgeSwitch.hitTestable());
+      await tester.pumpAndSettle();
+      expect(preferences.value.showBadgeText, isTrue);
+      expect(preferences.value.colourBlind, isTrue);
+      expect(preview, findsNothing);
       final offline = find.text('Offline downloads');
       await tester.dragUntilVisible(
         offline.hitTestable(),
@@ -52,18 +124,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(offline);
       expect(openedOffline, isTrue);
-      await tester.scrollUntilVisible(
-        find.text('Calendar export'),
-        100,
-        scrollable: list,
-      );
-      final export = find.widgetWithText(ListTile, 'Export entire programme');
-      await tester.scrollUntilVisible(export, 100, scrollable: list);
-      expect(tester.widget<ListTile>(export).enabled, isFalse);
-      expect(
-        find.text('There are no scheduled sessions to export.'),
-        findsOneWidget,
-      );
+      // Calendar export belongs to My Schedule, never general settings.
+      expect(find.text('About the app'), findsNothing);
+      expect(find.text('Calendar export'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
@@ -93,6 +156,9 @@ void main() {
           await tester.pump();
         }
       });
+      expect(find.text('Conference Book'), findsOneWidget);
+      expect(find.textContaining('EPUB preview'), findsNothing);
+      expect(find.text('Digital edition'), findsNothing);
       final offline = find.text('Read offline');
       await tester.dragUntilVisible(
         offline.hitTestable(),

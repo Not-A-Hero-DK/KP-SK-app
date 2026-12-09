@@ -1,34 +1,73 @@
 part of 'information_screen.dart';
 
-/// Both Today and More open the same screen. Delivery is not yet connected.
+/// Both Today and More open the same inbox. Its opt-in lives in Settings.
 void openEventUpdates(BuildContext context) =>
     _open(context, const _EventUpdatesScreen());
 
-class _EventUpdatesScreen extends StatelessWidget {
+class _EventUpdatesScreen extends StatefulWidget {
   const _EventUpdatesScreen();
+
+  @override
+  State<_EventUpdatesScreen> createState() => _EventUpdatesScreenState();
+}
+
+class _EventUpdatesScreenState extends State<_EventUpdatesScreen> {
+  PushNotificationsController? _inbox;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = PushNotificationsScope.of(context);
+    if (identical(next, _inbox)) return;
+    _inbox?.closeInbox();
+    _inbox = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && identical(next, _inbox)) next?.openInbox();
+    });
+  }
+
+  @override
+  void dispose() {
+    _inbox?.closeInbox();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final inbox = _inbox;
+    final recent = inbox?.recent ?? const <PushUpdate>[];
     return _MoreDetail(
       title: s.guideEventUpdates,
       children: [
-        _AboutPanel(
-          children: [
-            Icon(
-              Icons.notifications_none,
-              size: 36,
-              color: theme.colorScheme.primary,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              s.guideEventUpdatesPending,
-              style: theme.textTheme.bodyLarge,
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
+        if (recent.isEmpty)
+          _AboutPanel(
+            children: [
+              Icon(
+                Icons.notifications_none,
+                size: 36,
+                color: theme.colorScheme.primary,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                inbox == null ? s.guideEventUpdatesPending : s.guidePushEmpty,
+                style: theme.textTheme.bodyLarge,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        for (final update in recent) ...[
+          _AboutPanel(
+            children: [
+              if (update.title.isNotEmpty)
+                Text(update.title, style: theme.textTheme.titleMedium),
+              if (update.body.isNotEmpty)
+                Text(update.body, style: theme.textTheme.bodyMedium),
+            ],
+          ),
+          const SizedBox(height: 12),
+        ],
       ],
     );
   }
@@ -94,7 +133,11 @@ class _OrganisersScreen extends StatelessWidget {
         const SizedBox(height: 8),
         _ExpansionGroup(
           children: [
-            _Credits(title: s.guideBridgeOfficers, records: _bridge),
+            _Credits(
+              title: s.guideBridgeOfficers,
+              records: _bridge,
+              entriesLeadingInset: 0,
+            ),
             _Credits(title: s.guideSectorOfficers, records: _sectorOfficers),
             _Credits(title: s.guideCrew, records: _crew),
           ],
@@ -168,16 +211,26 @@ class _FaqGroup extends StatelessWidget {
 }
 
 class _Credits extends StatelessWidget {
-  const _Credits({required this.title, required this.records});
+  const _Credits({
+    required this.title,
+    required this.records,
+    this.entriesLeadingInset = 16,
+  });
 
   final String title;
   final List<(String, String)> records;
+  final double entriesLeadingInset;
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
     title: Text(title, style: Theme.of(context).textTheme.titleMedium),
     expandedCrossAxisAlignment: CrossAxisAlignment.start,
-    childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+    childrenPadding: EdgeInsetsDirectional.fromSTEB(
+      entriesLeadingInset,
+      0,
+      16,
+      4,
+    ),
     children: [
       for (final (heading, details) in records)
         Padding(
@@ -236,30 +289,24 @@ class _MoreDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      // Let the page title wrap at large text sizes, independently of Back.
-      backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
-    ),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 720),
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineMedium,
+    body: Column(
+      children: [
+        GuidePageHeader(title: title),
+        Expanded(
+          child: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                  children: children,
                 ),
               ),
-              const SizedBox(height: 16),
-              ...children,
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     ),
   );
 }

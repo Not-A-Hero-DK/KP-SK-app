@@ -32,6 +32,28 @@ class _NativeCache implements BookPreviewCache {
     return null;
   }
 
+  @override
+  Future<List<BookDownload>> downloads() async {
+    final folder = await _folder();
+    if (!await folder.exists()) return [];
+    return [
+      for (final (revision, digest, file) in await _saved(folder))
+        (revision: revision, sha256Hex: digest, bytes: await file.length()),
+    ];
+  }
+
+  @override
+  Future<void> remove(BookDownload download) async {
+    final folder = await _folder();
+    if (!await folder.exists()) return;
+    for (final (revision, digest, file) in await _saved(folder)) {
+      if (revision == download.revision && digest == download.sha256Hex) {
+        await file.delete();
+        return;
+      }
+    }
+  }
+
   Future<List<(int, String, File)>> _saved(Directory folder) async {
     final files = <(int, String, File)>[];
     await for (final entity in folder.list(followLinks: false)) {
