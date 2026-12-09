@@ -35,7 +35,7 @@ abstract interface class BookPreviewCache {
   Future<void> remove(BookDownload download);
 }
 
-/// Manual update path for the test edition. The existing offline copy is only
+/// Manual download and update path for a configured edition. The existing offline copy is only
 /// replaced after size, checksum and EPUB validation complete.
 class BookUpdates {
   BookUpdates(Uri? url, {BookPreviewCache? cache, this.client})
@@ -64,7 +64,7 @@ class BookUpdates {
       final stored = await _cache.read();
       if (stored == null) return null;
       final (revision, expectedHash, bytes) = stored;
-      if (revision <= 1 ||
+      if (revision <= 0 ||
           bytes.length > EpubBook.maxBytes ||
           sha256.convert(bytes).toString() != expectedHash) {
         return null;
@@ -72,7 +72,7 @@ class BookUpdates {
       final book = await compute(EpubBook.read, bytes);
       return BookEdition(revision, bytes.length, book);
     } catch (_) {
-      // A stale or corrupted cache must never block the bundled EPUB.
+      // An unreadable cache does not block another download.
       return null;
     }
   }

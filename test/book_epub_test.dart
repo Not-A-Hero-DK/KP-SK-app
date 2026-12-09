@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -15,24 +15,21 @@ import 'package:kp_sk_app/features/book/epub_book.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/book_fixture.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Uint8List fixture;
+  final fixture = makeEpubFixture();
   final manifest = Uri.parse('https://books.example.test/manifest.json');
 
-  setUpAll(() async {
-    final data = await rootBundle.load('assets/book/preview.epub');
-    fixture = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-  });
-
-  test('the packaged publisher EPUB opens without a network or cache', () {
+  test('the EPUB parser opens a synthetic two-chapter document', () {
     final edition = EpubBook.read(fixture);
-    expect(edition.title, 'Pride and Prejudice');
-    expect(edition.author, 'Jane Austen');
-    expect(edition.sections.length, greaterThan(60));
+    expect(edition.title, fixtureBookTitle);
+    expect(edition.author, 'Fixture Author');
+    expect(edition.sections.length, 2);
     expect(
       edition.sections.expand((chapter) => chapter.paragraphs),
-      contains(startsWith('It is a truth universally acknowledged')),
+      contains(fixtureFirstParagraph),
     );
   });
 
@@ -60,10 +57,7 @@ void main() {
       final updates = BookUpdates(manifest, cache: cache, client: client);
       final second = (await updates.check(1))!;
       expect(second.revision, 2);
-      expect(
-        (await updates.download(second)).book.title,
-        'Pride and Prejudice',
-      );
+      expect((await updates.download(second)).book.title, fixtureBookTitle);
       expect(await updates.check(2), isNull);
 
       valid = false;
@@ -128,122 +122,130 @@ void main() {
       false,
     ),
   ]) {
-    testWidgets('manual EPUB update on $label obeys the download policy', (
-      tester,
-    ) async {
-      final cache = _MemoryCache();
-      var bookRequests = 0;
-      final digest = sha256.convert(fixture).toString();
-      final client = MockClient((request) async {
-        if (request.url == manifest) {
-          return http.Response(
-            jsonEncode({
-              'schema': 1,
-              'revision': 2,
-              'url': 'revision.epub',
-              'bytes': fixture.lengthInBytes,
-              'sha256': digest,
-            }),
-            200,
-          );
-        }
-        bookRequests++;
-        return http.Response.bytes(fixture, 200);
-      });
-      addTearDown(client.close);
+    testWidgets(
+      'manual first EPUB download on $label obeys the download policy',
+      (tester) async {
+        final cache = _MemoryCache();
+        var bookRequests = 0;
+        final digest = sha256.convert(fixture).toString();
+        final client = MockClient((request) async {
+          if (request.url == manifest) {
+            return http.Response(
+              jsonEncode({
+                'schema': 1,
+                'revision': 1,
+                'url': 'revision.epub',
+                'bytes': fixture.lengthInBytes,
+                'sha256': digest,
+              }),
+              200,
+            );
+          }
+          bookRequests++;
+          return http.Response.bytes(fixture, 200);
+        });
+        addTearDown(client.close);
 
-      Future<void> waitForText(String value) async {
-        for (
-          var attempt = 0;
-          attempt < 30 && find.text(value).evaluate().isEmpty;
-          attempt++
-        ) {
-          await Future<void>.delayed(const Duration(milliseconds: 50));
-          await tester.pump();
+        Future<void> waitForText(String value) async {
+          for (
+            var attempt = 0;
+            attempt < 30 && find.text(value).evaluate().isEmpty;
+            attempt++
+          ) {
+            await Future<void>.delayed(const Duration(milliseconds: 50));
+            await tester.pump();
+          }
         }
-      }
 
-      await tester.runAsync(() async {
-        await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: const [Locale('en')],
-            home: Scaffold(
-              body: BookScreen(
-                preview: true,
-                readingStore: _MemoryReadingStore(),
-                updates: BookUpdates(manifest, cache: cache, client: client),
-                allowMobileDownloads: allowed,
-                checkDownloadConnection: () async => connection,
+        await tester.runAsync(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: const [Locale('en')],
+              home: Scaffold(
+                body: BookScreen(
+                  readingStore: _MemoryReadingStore(),
+                  updates: BookUpdates(manifest, cache: cache, client: client),
+                  allowMobileDownloads: allowed,
+                  checkDownloadConnection: () async => connection,
+                ),
               ),
             ),
-          ),
-        );
-        await waitForText('Check for updates');
-      });
-      final check = find.text('Check for updates');
-      await tester.ensureVisible(check);
-      await tester.runAsync(() async {
-        await tester.tap(check);
-        await tester.pump();
-        await waitForText('Test revision v2 available');
-      });
-      await tester.pumpAndSettle();
-      final update = find.text('Update');
-      final warning = find.text('Download without Wi-Fi?');
-      expect(
-        bookRequests,
-        0,
-        reason: 'the manifest does not download the book',
-      );
-      await tester.ensureVisible(update);
-
-      if (connection == BookDownloadConnection.offline) {
-        await tester.tap(update);
-        await tester.pumpAndSettle();
-        expect(
-          find.text('No connection. Get online and try again.'),
-          findsOneWidget,
-        );
-        expect(warning, findsNothing);
+          );
+          await waitForText('Check for updates');
+        });
+        expect(find.text('Read offline'), findsNothing);
         expect(bookRequests, 0);
-        return;
-      }
-
-      if (ask) {
-        await tester.tap(update);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(warning, findsOneWidget);
+        final check = find.text('Check for updates');
+        await tester.ensureVisible(check);
+        await tester.runAsync(() async {
+          await tester.tap(check);
+          await tester.pump();
+          await waitForText('Edition v1 available');
+        });
+        await tester.pumpAndSettle();
+        final update = find.text('Download');
+        final warning = find.text('Download without Wi-Fi?');
         expect(
           bookRequests,
           0,
-          reason: 'an unanswered prompt cannot start transport',
+          reason: 'the manifest does not download the book',
         );
-        await tester.tap(find.text('Cancel'));
-        await tester.pumpAndSettle();
-        expect(bookRequests, 0);
-        expect(await cache.downloads(), isEmpty);
-        await tester.tap(update);
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        expect(
-          warning,
-          findsOneWidget,
-          reason: 'cancel does not change Settings',
-        );
-      }
+        await tester.ensureVisible(update);
 
-      await tester.runAsync(() async {
-        await tester.tap(ask ? find.text('Download once') : update);
-        await tester.pump();
-        await waitForText('Updated and saved for offline reading.');
-      });
-      await tester.pumpAndSettle();
-      expect(warning, findsNothing);
-      expect(bookRequests, 1);
-      expect((await cache.downloads()).single.bytes, fixture.lengthInBytes);
-    });
+        if (connection == BookDownloadConnection.offline) {
+          await tester.tap(update);
+          await tester.pumpAndSettle();
+          expect(
+            find.text('No connection. Get online and try again.'),
+            findsOneWidget,
+          );
+          expect(warning, findsNothing);
+          expect(bookRequests, 0);
+          return;
+        }
+
+        if (ask) {
+          await tester.tap(update);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(warning, findsOneWidget);
+          expect(
+            bookRequests,
+            0,
+            reason: 'an unanswered prompt cannot start transport',
+          );
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+          expect(bookRequests, 0);
+          expect(await cache.downloads(), isEmpty);
+          await tester.tap(update);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(
+            warning,
+            findsOneWidget,
+            reason: 'cancel does not change Settings',
+          );
+        }
+
+        await tester.runAsync(() async {
+          await tester.tap(ask ? find.text('Download once') : update);
+          await tester.pump();
+          await waitForText('Saved for offline reading.');
+        });
+        await tester.pumpAndSettle();
+        expect(warning, findsNothing);
+        expect(bookRequests, 1);
+        expect((await cache.downloads()).single.bytes, fixture.lengthInBytes);
+        expect(
+          (await tester.runAsync(
+            () => BookUpdates(manifest, cache: cache).loadOffline(),
+          ))?.revision,
+          1,
+        );
+      },
+    );
   }
 
   testWidgets('a normal Book release does not read or present the fixture', (
@@ -253,11 +255,11 @@ void main() {
       const MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: [Locale('en')],
-        home: Scaffold(body: BookScreen(preview: false)),
+        home: Scaffold(body: BookScreen()),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Pride and Prejudice'), findsNothing);
+    expect(find.text(fixtureBookTitle), findsNothing);
     expect(
       find.textContaining('not published', findRichText: true),
       findsNothing,
@@ -271,10 +273,10 @@ void main() {
   ) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: [Locale('en')],
-          home: Scaffold(body: BookScreen(preview: true)),
+          supportedLocales: const [Locale('en')],
+          home: Scaffold(body: BookScreen(updates: savedFixtureBookUpdates())),
         ),
       );
       for (
@@ -286,7 +288,7 @@ void main() {
         await tester.pump();
       }
     });
-    expect(find.text('Pride and Prejudice'), findsOneWidget);
+    expect(find.text(fixtureBookTitle), findsOneWidget);
     await tester.ensureVisible(find.text('Contents'));
     await tester.tap(find.text('Contents'));
     await tester.pumpAndSettle();
@@ -295,10 +297,7 @@ void main() {
     await tester.scrollUntilVisible(row, 120);
     await tester.tap(row);
     await tester.pumpAndSettle();
-    expect(
-      find.textContaining('It is a truth universally acknowledged'),
-      findsOneWidget,
-    );
+    expect(find.textContaining(fixtureFirstParagraph), findsOneWidget);
     await tester.tap(find.byTooltip('Bookmark'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Contents'));
@@ -321,13 +320,16 @@ void main() {
               supportedLocales: const [Locale('en')],
               theme: ConferenceEdition.kp2027.theme(Brightness.dark),
               home: Scaffold(
-                body: BookScreen(preview: true, readingStore: store),
+                body: BookScreen(
+                  updates: savedFixtureBookUpdates(),
+                  readingStore: store,
+                ),
               ),
             ),
           );
           for (
             var attempt = 0;
-            attempt < 30 && find.text('Pride and Prejudice').evaluate().isEmpty;
+            attempt < 30 && find.text(fixtureBookTitle).evaluate().isEmpty;
             attempt++
           ) {
             await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -355,9 +357,7 @@ void main() {
       double offset() =>
           tester.state<ScrollableState>(listScroll).position.pixels;
       expect(tester.getSize(list).width, lessThanOrEqualTo(700));
-      final firstParagraph = find.textContaining(
-        'It is a truth universally acknowledged',
-      );
+      final firstParagraph = find.textContaining(fixtureFirstParagraph);
       expect(
         tester.widget<EditableText>(firstParagraph).style.fontFamily,
         'Crimson Pro',

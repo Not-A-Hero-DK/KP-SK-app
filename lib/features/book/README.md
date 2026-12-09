@@ -1,52 +1,41 @@
-# Local EPUB update trial
+# On-demand EPUB downloads
 
-The Book tab carries an offline reader preview for development builds
-(and any explicit `--dart-define=KP_BOOK_PREVIEW=true` build). It does not
-publish the conference book. The EPUB is rendered as reflowable reading text,
-not as a replacement for a layout-faithful conference PDF.
+Nothing in the app bundle is used as a fallback book. When no manifest URL
+is configured, Book shows the unpublished state. With a manifest configured,
+checking for updates retrieves JSON only. The EPUB is downloaded and saved
+offline only after the user chooses **Download** or **Update**, subject to
+their mobile-data preference. Bookmarks and reading position are local.
 
-Start `python tool/kp_book_preview.py` from the app checkout to expose an
-updated edition on loopback. The server serves only the manifest and the
-test EPUB, not workspace files. If port 8081 is already occupied, pass a
-free `--port` and use the same port in your app’s manifest URL.
+## Run locally
 
-Set `--dart-define=KP_BOOK_MANIFEST_URL=http://localhost:8081/manifest.json`
-when building a desktop/browser preview. Android emulator builds should use
-`http://10.0.2.2:8081/manifest.json` instead. For browser previews use
-`http://localhost:8080` or `http://127.0.0.1:8080` as the UI origin (the
-separate test server enables CORS only for these). This localhost-only
-tool is not for deployment.
+Run **python tool/kp_book_preview.py** to serve a generated fixture on
+loopback. Set **--dart-define=KP_BOOK_MANIFEST_URL=http://127.0.0.1:8081/manifest.json**
+in the local web build. The fixture server allows browser requests from
+**http://127.0.0.1:8080** and **http://localhost:8080**. For Android, use
+the localhost debug profile with the 8081 port forwarded. No network
+request is needed to reread a successfully cached copy.
 
-In Book, check for updates, install v2, and reopen after stopping the server
-to verify the update remains available offline. The default is to confirm
-before downloading unless a Wi-Fi or wired connection is reported. Browsers
-cannot reliably report the connection type, so expect a one-time confirmation
-per download with the default preference. In Chapter I, the last
-paragraph notes that it is the local update fixture. The app retains the
-bundled v1 if there is no valid cached revision.
+## Set up the release source
 
-The reader keeps reading appearance, bookmarks, and the last position on the
-same device or browser profile. These are local-only and not tied to My KP.
-A new EPUB revision resets section positions and bookmarks because sections
-can move, but keeps the reading appearance. Browser offline use does not
-promise a cold start when the app itself is unavailable.
+Host the metadata and an approved EPUB on the same HTTPS origin, for example
+through Firebase Hosting. Set the repository variable **KP_BOOK_MANIFEST_URL**
+to the full manifest URL before building Android or iOS. The URL is baked
+into the build; the JSON and the book at that origin can change without
+another app release. Revisions start at 1 and must increase on each update.
+The JSON shape is:
 
-A future test manifest can use this shape:
+    {
+      "schema": 1,
+      "revision": 1,
+      "url": "knudepunkt-2027.epub",
+      "bytes": 123456,
+      "sha256": "<64 lowercase hex characters for the downloaded EPUB>"
+    }
 
-```json
-{
-  "schema": 1,
-  "revision": 2,
-  "url": "preview-r2.epub",
-  "bytes": 831931,
-  "sha256": "<64 lowercase hex characters for the downloaded EPUB>"
-}
-```
+Use the actual byte count and hash. Redirects, cross-origin EPUB links,
+unsupported formats, and invalid or oversized downloads are refused.
+Validate with the actual device build before publishing. Do not configure
+the production build with the local test URL.
 
-Off loopback, use HTTPS. The manifest and EPUB must share an origin;
-redirects, bad sizes, digest failures and malformed books are refused. No
-backend, publishing, background updates, or PDF handling are introduced by
-this test fixture. Checking the small manifest is a separate manual action;
-the network check is applied before downloading the EPUB, and does not
-guarantee Internet reachability or bind the transfer to a network if it
-changes after the download has started.
+This path supports one active EPUB. The archive catalogue and PDF support
+are tracked separately in [issue #6](https://github.com/Not-A-Hero-DK/KP-SK-app/issues/6).

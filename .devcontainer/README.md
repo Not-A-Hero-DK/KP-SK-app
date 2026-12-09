@@ -21,7 +21,7 @@ Open [the forwarded preview](http://127.0.0.1:8080/). This mode does not connect
 For a real programme and login, leave the existing Windows My KP dev server running on its normal loopback port 8000, then run these in the container on Docker Desktop:
 
 ```sh
-flutter build web --no-pub --dart-define=KP_WEB_LIVE=true --dart-define=KP_BOOK_PREVIEW=true
+flutter build web --no-pub --dart-define=KP_WEB_LIVE=true
 python3 tool/kp_web_dev.py --docker-host
 ```
 

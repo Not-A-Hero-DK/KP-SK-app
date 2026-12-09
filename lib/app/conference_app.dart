@@ -66,7 +66,7 @@ class _ConferenceAppState extends State<ConferenceApp> {
   bool _showStartupSplash = false;
   ConferenceApi? _backend;
   bool _backendReady = false;
-  late final _bookUpdates = BookScreen.configuredPreviewUpdates();
+  late final _bookUpdates = BookScreen.configuredUpdates();
   int _bookDownloadGeneration = 0;
   ProgrammeController? _controller;
   final _reminders = ProgrammeReminderScheduler();

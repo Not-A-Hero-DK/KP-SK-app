@@ -229,7 +229,7 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
                         Card(
                           child: ListTile(
                             leading: const Icon(Icons.menu_book_outlined),
-                            title: Text(s.bookTestLabel),
+                            title: Text(s.bookEditionTitle),
                             subtitle: Text(
                               'v${download.revision} · ${_fileSize(context, download.bytes)}',
                             ),

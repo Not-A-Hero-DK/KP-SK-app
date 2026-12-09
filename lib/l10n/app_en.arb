@@ -286,17 +286,16 @@
   "navigation": "Navigation",
   "research": "Research",
   "settingsOfflineDownloads": "Offline downloads",
-  "bookCurrentTest": "This is the newest test edition.",
-  "bookCheckFailed": "Could not check for updates. The offline copy is still available.",
-  "bookUpdated": "Updated and saved for offline reading.",
-  "bookUpdateFailed": "Could not save this update. The offline copy is still available.",
-  "bookOpenFailed": "The offline test book could not be opened.",
+  "bookCurrentRevision": "You have the latest edition.",
+  "bookCheckFailed": "Could not check for the book. Try again.",
+  "bookUpdated": "Saved for offline reading.",
+  "bookUpdateFailed": "Could not save the book. Try again.",
   "bookOpening": "Opening offline book.",
   "bookEditionLabel": "2027 Edition",
   "bookEditionTitle": "The Knudepunkt 2027 Book",
   "bookEditionSummary": "Essays, design reflections and community perspectives from Spaceship Knudepunkt.",
   "bookAvailableOffline": "Available offline",
-  "bookTestLabel": "Test EPUB · Not the conference book",
+  "bookDownload": "Download",
   "bookLastOpened": "Last opened: {title}",
   "@bookLastOpened": {
     "placeholders": {
@@ -305,7 +304,7 @@
       }
     }
   },
-  "bookRevisionAvailable": "Test revision v{revision} available",
+  "bookRevisionAvailable": "Edition v{revision} available",
   "@bookRevisionAvailable": {
     "placeholders": {
       "revision": {
@@ -317,7 +316,7 @@
   "bookContinue": "Continue reading",
   "bookReadOffline": "Read offline",
   "bookContents": "Contents",
-  "bookChecking": "Checking or downloading test EPUB",
+  "bookChecking": "Checking or downloading the book",
   "bookCheckUpdates": "Check for updates",
   "bookContentsBookmarks": "Contents & bookmarks",
   "bookRemoveBookmark": "Remove bookmark",
@@ -555,7 +554,7 @@
   "offlineStatusTitle": "Offline status",
   "offlineProgrammeSavedAt": "Program last saved: {dateTime}",
   "offlineBookStorage": "Downloaded books",
-  "offlineBookStorageUsage": "Total book file size: {size}. Books bundled with the app are not counted.",
+  "offlineBookStorageUsage": "Total book file size: {size}.",
   "offlineMapsInWebBuild": "Maps are included, but offline access is not guaranteed in a browser.",
   "offlineMapsStatusUnknown": "Could not check which maps are available.",
   "@offlineProgrammeSavedAt": {

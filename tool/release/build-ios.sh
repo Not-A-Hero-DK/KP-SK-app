@@ -57,6 +57,7 @@ plutil -replace ITSAppUsesNonExemptEncryption -bool "$IOS_USES_NON_EXEMPT_ENCRYP
   ios/Runner/Info.plist
 flutter build ipa --release --no-pub \
   --dart-define="KP_TODAY_NEWS_URL=${KP_TODAY_NEWS_URL:-}" \
+  --dart-define="KP_BOOK_MANIFEST_URL=${KP_BOOK_MANIFEST_URL:-}" \
   --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD" \
   --export-options-plist="$signing_dir/ExportOptions.plist"
 

@@ -118,7 +118,7 @@ void main() {
     expect(total, findsOneWidget);
     expect(
       find.textContaining('Books bundled with the app are not counted.'),
-      findsOneWidget,
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
   });

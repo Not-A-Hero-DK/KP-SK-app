@@ -1,32 +1,36 @@
-"""Serve a changed EPUB revision for local app development without modifying the source fixture."""
+"""Serve a synthetic EPUB from a local JSON manifest, without app assets."""
 
 from argparse import ArgumentParser
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
-from pathlib import Path
 from zipfile import ZipFile
 
 
-ROOT = Path(__file__).resolve().parents[1]
 APP_ORIGINS = {"http://localhost:8080", "http://127.0.0.1:8080"}
-CHAPTER = "epub/text/chapter-1.xhtml"
 TEST_NOTE = "Offline update verification: this paragraph appears only in test revision 2."
 
 
 def _version_two() -> bytes:
     output = BytesIO()
-    with ZipFile(ROOT / "assets" / "book" / "preview.epub") as original:
-        with ZipFile(output, "w") as fixture:
-            for info in original.infolist():
-                content = original.read(info)
-                if info.filename == CHAPTER:
-                    start, found, tail = content.rpartition(b"</section>")
-                    if not found:
-                        raise ValueError("Expected EPUB test chapter markup is missing")
-                    content = start + f"<p>{TEST_NOTE}</p>".encode() + found + tail
-                fixture.writestr(info, content)
+    with ZipFile(output, "w") as fixture:
+        fixture.writestr("mimetype", "application/epub+zip")
+        fixture.writestr(
+            "META-INF/container.xml",
+            '<container><rootfiles><rootfile full-path="package.opf"/></rootfiles></container>',
+        )
+        fixture.writestr(
+            "package.opf",
+            '<package><metadata><title>Local reader fixture</title></metadata>'
+            '<manifest><item id="chapter" href="chapter.xhtml" '
+            'media-type="application/xhtml+xml"/></manifest>'
+            '<spine><itemref idref="chapter"/></spine></package>',
+        )
+        fixture.writestr(
+            "chapter.xhtml",
+            f"<html><head><title>I</title></head><body><p>{TEST_NOTE}</p></body></html>",
+        )
     return output.getvalue()
 
 

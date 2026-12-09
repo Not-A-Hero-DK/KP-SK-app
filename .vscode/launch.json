@@ -12,8 +12,6 @@
         "--dart-define",
         "KP_API_URL=http://127.0.0.1:8000",
         "--dart-define",
-        "KP_BOOK_PREVIEW=true",
-        "--dart-define",
         "KP_BOOK_MANIFEST_URL=http://127.0.0.1:8081/manifest.json"
       ]
     },

@@ -1,5 +1,3 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/conference_page_header.dart';
@@ -13,30 +11,20 @@ import 'epub_book.dart';
 class BookScreen extends StatefulWidget {
   const BookScreen({
     super.key,
-    this.preview,
     this.readingStore,
     this.updates,
     this.allowMobileDownloads = false,
     this.checkDownloadConnection = checkBookDownloadConnection,
   });
 
-  static const previewEnabled = bool.fromEnvironment(
-    'KP_BOOK_PREVIEW',
-    defaultValue: kDebugMode,
-  );
-
-  /// Tests can exercise both the unpublished and preview branches.
-  final bool? preview;
   final BookReadingStore? readingStore;
   final BookUpdates? updates;
   final bool allowMobileDownloads;
   final Future<BookDownloadConnection> Function() checkDownloadConnection;
 
-  static BookUpdates? configuredPreviewUpdates({bool? preview}) {
+  static BookUpdates? configuredUpdates() {
     const manifestUrl = String.fromEnvironment('KP_BOOK_MANIFEST_URL');
-    return (preview ?? previewEnabled) && manifestUrl.isNotEmpty
-        ? BookUpdates(Uri.tryParse(manifestUrl))
-        : null;
+    return manifestUrl.isEmpty ? null : BookUpdates(Uri.tryParse(manifestUrl));
   }
 
   @override
@@ -50,25 +38,22 @@ class _BookScreenState extends State<BookScreen> {
   late final BookReadingStore _readingStore;
   Future<void>? _readingWrites;
   late final BookUpdates? _updates;
-  Future<BookEdition>? _book;
+  Future<BookEdition?>? _book;
   BookRevision? _available;
   _BookStatus? _message;
   bool _busy = false;
-
-  bool get _preview => widget.preview ?? BookScreen.previewEnabled;
 
   @override
   void initState() {
     super.initState();
     _readingStore = widget.readingStore ?? createBookReadingStore();
-    _updates =
-        widget.updates ??
-        BookScreen.configuredPreviewUpdates(preview: _preview);
-    if (_preview) _book = _load();
+    _updates = widget.updates ?? BookScreen.configuredUpdates();
+    if (_updates != null) _book = _load();
   }
 
-  Future<BookEdition> _load() async {
-    final edition = await _loadEdition();
+  Future<BookEdition?> _load() async {
+    final edition = await _updates?.loadOffline();
+    if (edition == null) return null;
     try {
       final stored = await _readingStore.read();
       if (mounted && stored != null) _reading.restore(stored, edition);
@@ -78,26 +63,14 @@ class _BookScreenState extends State<BookScreen> {
     return edition;
   }
 
-  Future<BookEdition> _loadEdition() async {
-    final updated = await _updates?.loadOffline();
-    if (updated != null) return updated;
-    final bytes = await rootBundle.load('assets/book/preview.epub');
-    final content = bytes.buffer.asUint8List(
-      bytes.offsetInBytes,
-      bytes.lengthInBytes,
-    );
-    final book = await compute(EpubBook.read, content);
-    return BookEdition(1, content.lengthInBytes, book);
-  }
-
-  Future<void> _check(BookEdition edition) async {
+  Future<void> _check(int currentRevision) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
-      final revision = await _updates!.check(edition.revision);
+      final revision = await _updates!.check(currentRevision);
       if (!mounted) return;
       setState(() {
         _available = revision;
@@ -212,74 +185,29 @@ class _BookScreenState extends State<BookScreen> {
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     return CustomScrollView(
       slivers: [
         SliverToBoxAdapter(
           child: ConferencePageHeader(title: strings.bookTitle),
         ),
-        if (_preview)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  FutureBuilder<BookEdition>(
-                    future: _book,
-                    builder: (context, snapshot) {
-                      if (snapshot.hasError) {
-                        return _BookPanel(
-                          child: ListTile(
-                            title: Text(strings.bookOpenFailed),
-                            trailing: TextButton(
-                              onPressed: () => setState(() => _book = _load()),
-                              child: Text(strings.retry),
-                            ),
-                          ),
-                        );
-                      }
-                      final edition = snapshot.data;
-                      if (edition == null) {
-                        return Text(strings.bookOpening);
-                      }
-                      return _libraryCard(context, edition);
-                    },
-                  ),
-                  const SizedBox(height: 20),
-                  _BookPanel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          strings.bookEditionTitle,
-                          style: theme.textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          strings.bookUnpublished,
-                          style: theme.textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
-        else
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
-              child: Center(
-                child: SizedBox(
-                  width: double.infinity,
-                  child: _unpublished(context, strings),
-                ),
-              ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
+            child: FutureBuilder<BookEdition?>(
+              future: _book,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return Text(strings.bookOpening);
+                }
+                final edition = snapshot.data;
+                return edition == null
+                    ? _unpublished(context, strings)
+                    : _libraryCard(context, edition);
+              },
             ),
           ),
+        ),
       ],
     );
   }
@@ -299,7 +227,7 @@ class _BookScreenState extends State<BookScreen> {
                 strings.bookEditionLabel,
                 style: _mono(theme, scheme.primary),
               ),
-              _BookBadge(text: strings.bookUnpublished),
+              if (_available == null) _BookBadge(text: strings.bookUnpublished),
             ],
           ),
           const SizedBox(height: 18),
@@ -329,14 +257,17 @@ class _BookScreenState extends State<BookScreen> {
             ),
           ),
           const SizedBox(height: 16),
-          OutlinedButton.icon(
-            onPressed: null,
-            icon: const Icon(Icons.download_outlined),
-            label: Text(
-              strings.bookDownloadUnavailable,
-              textAlign: TextAlign.center,
+          if (_updates != null)
+            _downloadControls(context, 0)
+          else
+            OutlinedButton.icon(
+              onPressed: null,
+              icon: const Icon(Icons.download_outlined),
+              label: Text(
+                strings.bookDownloadUnavailable,
+                textAlign: TextAlign.center,
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -347,7 +278,6 @@ class _BookScreenState extends State<BookScreen> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final book = edition.book;
-    final available = _available;
     return _BookPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -365,11 +295,6 @@ class _BookScreenState extends State<BookScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Text(
-            strings.bookTestLabel.toUpperCase(),
-            style: _mono(theme, scheme.primary),
-          ),
-          const SizedBox(height: 4),
           Semantics(
             header: true,
             child: Text(book.title, style: theme.textTheme.displayLarge),
@@ -387,39 +312,6 @@ class _BookScreenState extends State<BookScreen> {
               strings.bookLastOpened(book.sections[_reading.section].title),
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-          if (_updates != null && available != null) ...[
-            const SizedBox(height: 12),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                child: _EdgeWrap(
-                  children: [
-                    Text(
-                      strings.bookRevisionAvailable(available.revision),
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                      ),
-                    ),
-                    FilledButton(
-                      onPressed: _busy ? null : () => _download(available),
-                      child: Text(
-                        _message == _BookStatus.updateFailed
-                            ? strings.retry
-                            : strings.bookUpdate,
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ],
@@ -441,34 +333,59 @@ class _BookScreenState extends State<BookScreen> {
           ),
           if (_updates != null) ...[
             const SizedBox(height: 10),
-            if (_busy)
-              LinearProgressIndicator(semanticsLabel: strings.bookChecking),
-            if (available == null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : () => _check(edition),
-                  icon: const Icon(Icons.refresh),
-                  label: Text(strings.bookCheckUpdates),
-                ),
-              ),
-            if (_message case final message?)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(switch (message) {
-                    _BookStatus.current => strings.bookCurrentTest,
-                    _BookStatus.checkFailed => strings.bookCheckFailed,
-                    _BookStatus.updated => strings.bookUpdated,
-                    _BookStatus.updateFailed => strings.bookUpdateFailed,
-                    _BookStatus.offline => strings.bookDownloadNoConnection,
-                  }),
-                ),
-              ),
+            _downloadControls(context, edition.revision),
           ],
         ],
       ),
+    );
+  }
+
+  Widget _downloadControls(BuildContext context, int revision) {
+    final strings = AppLocalizations.of(context)!;
+    final available = _available;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_busy)
+          LinearProgressIndicator(semanticsLabel: strings.bookChecking),
+        if (available == null)
+          TextButton.icon(
+            onPressed: _busy ? null : () => _check(revision),
+            icon: const Icon(Icons.refresh),
+            label: Text(strings.bookCheckUpdates),
+          )
+        else
+          _EdgeWrap(
+            children: [
+              Text(strings.bookRevisionAvailable(available.revision)),
+              FilledButton.icon(
+                onPressed: _busy ? null : () => _download(available),
+                icon: const Icon(Icons.download_outlined),
+                label: Text(
+                  _message == _BookStatus.updateFailed
+                      ? strings.retry
+                      : revision == 0
+                      ? strings.bookDownload
+                      : strings.bookUpdate,
+                ),
+              ),
+            ],
+          ),
+        if (_message case final message?)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(switch (message) {
+                _BookStatus.current => strings.bookCurrentRevision,
+                _BookStatus.checkFailed => strings.bookCheckFailed,
+                _BookStatus.updated => strings.bookUpdated,
+                _BookStatus.updateFailed => strings.bookUpdateFailed,
+                _BookStatus.offline => strings.bookDownloadNoConnection,
+              }),
+            ),
+          ),
+      ],
     );
   }
 }
