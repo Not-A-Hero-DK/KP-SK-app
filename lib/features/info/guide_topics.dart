@@ -40,16 +40,18 @@ class _GuideDetailPage extends StatelessWidget {
     required this.title,
     required this.cards,
     this.website,
+    this.websiteLabel,
+    this.websiteKey,
   });
 
   final String title;
   final String? website;
+  final String? websiteLabel;
+  final Key? websiteKey;
   final List<Widget> cards;
 
   @override
   Widget build(BuildContext context) {
-    final s = AppLocalizations.of(context)!;
-    final brand = guideHeaderBrandOf(context);
     return Scaffold(
       body: Column(
         children: [
@@ -57,19 +59,14 @@ class _GuideDetailPage extends StatelessWidget {
             title: title,
             trailing: website == null
                 ? null
-                : Tooltip(
-                    message: s.guideOfflineWebsite,
-                    child: TextButton.icon(
-                      key: const Key('offline-guide-official-website'),
-                      onPressed: () =>
-                          _launchGuideLink(context, Uri.parse(website!)),
-                      style: TextButton.styleFrom(
-                        foregroundColor: brand.white,
-                        minimumSize: const Size(48, 48),
-                      ),
-                      icon: const Icon(Icons.open_in_new),
-                      label: Text(s.contactWebsite),
-                    ),
+                : _GuideHeaderLink(
+                    source: website!,
+                    label:
+                        websiteLabel ??
+                        AppLocalizations.of(context)!.contactWebsite,
+                    linkKey:
+                        websiteKey ??
+                        const Key('offline-guide-official-website'),
                   ),
           ),
           Expanded(
@@ -92,6 +89,33 @@ class _GuideDetailPage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _GuideHeaderLink extends StatelessWidget {
+  const _GuideHeaderLink({
+    required this.source,
+    required this.label,
+    required this.linkKey,
+  });
+
+  final String source;
+  final String label;
+  final Key linkKey;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: AppLocalizations.of(context)!.guideOfflineWebsite,
+    child: TextButton.icon(
+      key: linkKey,
+      onPressed: () => _launchGuideLink(context, Uri.parse(source)),
+      style: TextButton.styleFrom(
+        foregroundColor: guideHeaderBrandOf(context).white,
+        minimumSize: _guideActionSize,
+      ),
+      icon: const Icon(Icons.open_in_new),
+      label: Text(label),
+    ),
+  );
 }
 
 class _OfflineGuideScreen extends StatelessWidget {
@@ -150,7 +174,11 @@ class _OfflineGuideScreen extends StatelessWidget {
                 heading: s.guideOfflineAccessQuestionsTitle,
                 icon: Icons.help_outline,
                 paragraphs: [s.guideOfflineAccessQuestionsDetails],
-                child: _mailLink(context, _organiserEmail),
+                child: const _GuideEmailActions(
+                  address: _organiserEmail,
+                  emailKey: Key('accessibility-contact-email'),
+                  copyKey: Key('accessibility-contact-copy'),
+                ),
               ),
             ],
     );
@@ -179,60 +207,26 @@ class _SafetyHostsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     return _GuideDetailPage(
       title: s.guideSafetyHosts,
+      website: _safetySource,
+      websiteLabel: s.guideSafetyPolicies,
+      websiteKey: const Key('safety-policies-link'),
       cards: [
         _OfflineGuideCard(
           heading: s.guideSafetyContactTitle,
           icon: Icons.health_and_safety_outlined,
           highlighted: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(_safetyEmail, style: theme.textTheme.titleSmall),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    key: const Key('safety-contact-email'),
-                    style: _guidePrimaryActionStyle(context),
-                    onPressed: () => _launchGuideLink(
-                      context,
-                      Uri(scheme: 'mailto', path: _safetyEmail),
-                    ),
-                    icon: const Icon(Icons.mail_outline),
-                    label: Text(s.email),
-                  ),
-                  Tooltip(
-                    message: s.guideCopyEmail,
-                    child: OutlinedButton.icon(
-                      key: const Key('safety-contact-copy'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: _guideActionSize,
-                      ),
-                      onPressed: () => _copyGuideValue(context, _safetyEmail),
-                      icon: const Icon(Icons.copy_outlined),
-                      label: Text(s.guideContactCopyAction),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          child: const _GuideEmailActions(
+            address: _safetyEmail,
+            emailKey: Key('safety-contact-email'),
+            copyKey: Key('safety-contact-copy'),
           ),
         ),
         _OfflineGuideCard(
           heading: s.guideSafetySupportTitle,
           icon: Icons.favorite_border,
           paragraphs: [s.guideSafetyHostsDetails, s.guideSafetyHostsBoundaries],
-        ),
-        _LinkLine(
-          label: s.guideSafetyPolicies,
-          uri: Uri.parse(_safetySource),
-          copyLabel: s.guideCopySource,
-          copyValue: _safetySource,
         ),
       ],
     );
@@ -448,44 +442,46 @@ Future<void> _launchGuideLink(BuildContext context, Uri uri) async {
   }
 }
 
-class _LinkLine extends StatelessWidget {
-  const _LinkLine({
-    required this.label,
-    required this.uri,
-    required this.copyLabel,
-    required this.copyValue,
+/// An email address that can either be opened or copied independently.
+class _GuideEmailActions extends StatelessWidget {
+  const _GuideEmailActions({
+    required this.address,
+    required this.emailKey,
+    required this.copyKey,
   });
 
-  final String label;
-  final Uri uri;
-  final String copyLabel;
-  final String copyValue;
+  final String address;
+  final Key emailKey;
+  final Key copyKey;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: () => _launchGuideLink(context, uri),
-                child: Text(
-                  label,
-                  style: const TextStyle(decoration: TextDecoration.underline),
-                ),
+    final s = AppLocalizations.of(context)!;
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            key: emailKey,
+            onPressed: () =>
+                _launchGuideLink(context, Uri(scheme: 'mailto', path: address)),
+            style: _guidePrimaryActionStyle(context).copyWith(
+              padding: const WidgetStatePropertyAll(
+                EdgeInsets.symmetric(horizontal: 8, vertical: 8),
               ),
             ),
+            icon: const Icon(Icons.mail_outline),
+            label: Text(address, textAlign: TextAlign.center),
           ),
-          IconButton(
-            tooltip: copyLabel,
-            onPressed: () => _copyGuideValue(context, copyValue),
-            icon: const Icon(Icons.copy_outlined),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.outlined(
+          key: copyKey,
+          tooltip: s.guideCopyEmail,
+          style: IconButton.styleFrom(minimumSize: _guideActionSize),
+          onPressed: () => _copyGuideValue(context, address),
+          icon: const Icon(Icons.copy_outlined),
+        ),
+      ],
     );
   }
 }

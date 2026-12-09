@@ -10,12 +10,16 @@ class TodayNewsCard extends StatelessWidget {
     required this.title,
     required this.body,
     required this.closeLabel,
+    this.icon = Icons.rocket_launch_outlined,
+    this.dismissKey = const Key('today-dismiss-news'),
     this.onDismiss,
     this.actionLabel,
     this.onAction,
   });
 
   final ConferenceBrand brand;
+  final IconData icon;
+  final Key dismissKey;
   final String label, title, body, closeLabel;
   final VoidCallback? onDismiss, onAction;
   final String? actionLabel;
@@ -67,11 +71,7 @@ class TodayNewsCard extends StatelessWidget {
                           child: Row(
                             children: [
                               ExcludeSemantics(
-                                child: Icon(
-                                  Icons.rocket_launch_outlined,
-                                  size: 20,
-                                  color: foreground,
-                                ),
+                                child: Icon(icon, size: 20, color: foreground),
                               ),
                               const SizedBox(width: 8),
                               Flexible(
@@ -89,7 +89,7 @@ class TodayNewsCard extends StatelessWidget {
                       ),
                       if (onDismiss != null)
                         IconButton(
-                          key: const Key('today-dismiss-news'),
+                          key: dismissKey,
                           constraints: const BoxConstraints(
                             minWidth: 48,
                             minHeight: 48,

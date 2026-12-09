@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/conference_app.dart';
+import 'package:kp_sk_app/app/guide_header_style.dart';
 import 'package:kp_sk_app/features/contacts/contact_share_screen.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
@@ -32,7 +33,7 @@ void main() {
     expect(find.text('Travel to Vejen'), findsNothing);
     expect(find.text('Plan a train journey with DSB'), findsNothing);
     expect(find.text('Accessibility guide'), findsOneWidget);
-    expect(find.text('Meals & practical essentials'), findsOneWidget);
+    expect(find.text('Meals & Practicals'), findsOneWidget);
     expect(find.text('What works offline'), findsNothing);
     expect(find.text('Information desk & FAQ'), findsOneWidget);
     expect(find.text('Organizers'), findsOneWidget);
@@ -40,7 +41,7 @@ void main() {
     double y(String title) => tester.getTopLeft(find.text(title)).dy;
     expect(y('Safety on site'), lessThan(y('Venue & room maps')));
     expect(y('Safety hosts'), closeTo(y('Quiet spaces'), 1));
-    expect(y('Meals & practical essentials'), lessThan(y('Event contacts')));
+    expect(y('Meals & Practicals'), lessThan(y('Event contacts')));
 
     await _tap(tester, find.text('Venue & room maps'));
     expect(find.byType(VenueMapsScreen), findsOneWidget);
@@ -53,7 +54,7 @@ void main() {
       await _tap(tester, find.text('Quiet spaces'));
       expect(find.textContaining('break from noise'), findsOneWidget);
       expect(find.text('safe@knudepunkt27.dk'), findsNothing);
-      expect(find.text('Safety policies'), findsNothing);
+      expect(find.text('Safety Policies'), findsNothing);
       expect(find.textContaining('24/7'), findsNothing);
       expect(find.text('Quiet Lounge'), findsOneWidget);
       expect(find.text('Sleeping areas'), findsOneWidget);
@@ -148,26 +149,49 @@ void main() {
     await _tap(tester, find.text('Safety hosts'));
     expect(find.text('safe@knudepunkt27.dk'), findsOneWidget);
     await _tap(tester, find.byKey(const Key('safety-contact-email')));
-    await _tap(tester, find.text('Safety policies'));
+    final policy = find.byKey(const Key('safety-policies-link'));
+    expect(
+      find.descendant(of: find.byType(GuidePageHeader), matching: policy),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: policy, matching: find.byIcon(Icons.open_in_new)),
+      findsOneWidget,
+    );
+    await _tap(tester, policy);
     expect(opened.skip(opened.length - 2), [
       'mailto:safe@knudepunkt27.dk',
       'https://knudepunkt27.dk/safety-and-policies/',
     ]);
     await _tap(tester, find.byTooltip('Copy contact email'));
-    await _tap(tester, find.byTooltip('Copy official source link'));
-    expect(copied, [
-      'safe@knudepunkt27.dk',
-      'https://knudepunkt27.dk/safety-and-policies/',
-    ]);
+    expect(find.byTooltip('Copy official source link'), findsNothing);
+    expect(copied, ['safe@knudepunkt27.dk']);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await _tap(tester, find.text('Organizers'));
     expect(find.text('info@knudepunkt27.dk'), findsOneWidget);
     expect(find.text('content@knudepunkt27.dk'), findsOneWidget);
-    await _tap(tester, find.text('content@knudepunkt27.dk'));
-    expect(opened.last, 'mailto:content@knudepunkt27.dk');
-    await _tap(tester, find.byTooltip('Copy contact email').last);
-    expect(copied.last, 'content@knudepunkt27.dk');
+    final organizersWebsite = find.byKey(const Key('organizers-website-link'));
+    expect(
+      find.descendant(
+        of: find.byType(GuidePageHeader),
+        matching: organizersWebsite,
+      ),
+      findsOneWidget,
+    );
+    await _tap(tester, organizersWebsite);
+    expect(opened.last, 'https://knudepunkt27.dk/contact/');
+    for (final (kind, address) in [
+      ('info', 'info@knudepunkt27.dk'),
+      ('content', 'content@knudepunkt27.dk'),
+    ]) {
+      await _tap(tester, find.byKey(Key('organizers-$kind-email')));
+      expect(opened.last, 'mailto:$address');
+      final previous = opened.length;
+      await _tap(tester, find.byKey(Key('organizers-$kind-copy')));
+      expect(copied.last, address);
+      expect(opened, hasLength(previous), reason: 'copy must not launch mail');
+    }
     final bridge = find.widgetWithText(ExpansionTile, 'Bridge Officers');
     await _tap(tester, find.text('Bridge Officers'));
     final bridgeName = find.text('Rebecca Møller Alkjær');
@@ -177,6 +201,23 @@ void main() {
       tester.getTopLeft(find.text('Bar, Content & Lounge')).dx,
       tester.getTopLeft(bridge).dx,
     );
+    await _tap(tester, find.text('Bridge Officers'));
+    await _tap(tester, find.text('Sector Officers'));
+    expect(
+      tester.getTopLeft(find.text('Mads Heimdal Thy')).dx,
+      tester.getTopLeft(bridge).dx,
+    );
+    await _tap(tester, find.text('Sector Officers'));
+    final credits = find.byKey(const Key('full-organizer-credits-link'));
+    await tester.scrollUntilVisible(credits, 100);
+    expect(find.text('Crew'), findsNothing);
+    expect(find.text('Full Organizer Credits'), findsOneWidget);
+    expect(
+      find.descendant(of: credits, matching: find.byIcon(Icons.open_in_new)),
+      findsOneWidget,
+    );
+    await _tap(tester, credits);
+    expect(opened.last, 'https://knudepunkt27.dk/about-knudepunkt-2027/');
   });
 
   testWidgets('Travel & nearby fits a narrow phone with large text', (
@@ -187,7 +228,21 @@ void main() {
     await _openInfo(tester, const Size(320, 740));
     await _tap(tester, find.text('Travel & nearby'));
     expect(find.text('Vejen Idrætscenter'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Netto Centerarkaden'), 160);
+    for (final (id, icon) in [
+      ('pizza-shot', Icons.local_pizza_outlined),
+      ('viking', Icons.local_pizza_outlined),
+      ('rema', Icons.shopping_basket_outlined),
+      ('netto', Icons.shopping_basket_outlined),
+    ]) {
+      final category = find.byKey(Key('travel-$id-category'));
+      await tester.scrollUntilVisible(category, 160);
+      expect(tester.widget<Icon>(category).icon, icon);
+    }
+    expect(
+      find.text('Walking distances from Vejen Idrætscenter'),
+      findsNothing,
+    );
+    await tester.scrollUntilVisible(find.text('Netto Centerarkaden'), 120);
     await tester.pumpAndSettle();
     expect(find.text('Netto Centerarkaden').hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Circle K Vejen'), 160);
@@ -199,9 +254,37 @@ void main() {
   testWidgets('Information desk opens local expandable answers', (
     tester,
   ) async {
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final opened = <String>[];
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      expect(call.method, 'launch');
+      expect(call.arguments['useWebView'], isFalse);
+      opened.add(call.arguments['url'] as String);
+      return true;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add(call.arguments['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(launcher, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
     await _openInfo(tester);
     await _tap(tester, find.text('Information desk & FAQ'));
     expect(find.text('Information desk & FAQ'), findsOneWidget);
+    final email = find.byKey(const Key('information-desk-email'));
+    final copy = find.byKey(const Key('information-desk-copy'));
+    expect(email.hitTestable(), findsOneWidget);
+    await _tap(tester, copy);
+    expect(copied, ['info@knudepunkt27.dk']);
+    expect(opened, isEmpty);
+    await _tap(tester, email);
+    expect(opened.last, 'mailto:info@knudepunkt27.dk');
     expect(find.textContaining('Participant Support'), findsOneWidget);
     expect(find.textContaining('Arrive from 15:00 Thursday'), findsNothing);
     await _tap(tester, find.text('When can I arrive?'));
@@ -211,8 +294,18 @@ void main() {
       find.textContaining('please only drink them in the apartments'),
       findsOneWidget,
     );
-    await tester.scrollUntilVisible(find.text('Official FAQ'), 140);
-    expect(find.text('Official FAQ').hitTestable(), findsOneWidget);
+    final faqLink = find.byKey(const Key('information-desk-faq-link'));
+    expect(
+      find.descendant(of: find.byType(GuidePageHeader), matching: faqLink),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: faqLink, matching: find.text('FAQ')),
+      findsOneWidget,
+    );
+    expect(find.text('Official FAQ'), findsNothing);
+    await _tap(tester, faqLink);
+    expect(opened.last, 'https://knudepunkt27.dk/faqs/');
     expect(tester.takeException(), isNull);
   });
 
@@ -276,6 +369,20 @@ void main() {
       expect(version, findsOneWidget);
       expect(tester.getTopLeft(version).dx, title.dx);
       expect(find.byKey(const Key('not-a-hero-logo')), findsOneWidget);
+      final developer = find.byKey(const Key('about-developer-credit'));
+      final organizer = find.byKey(const Key('about-organizer-contact'));
+      final questions = find.textContaining(
+        'venue, ticket, or program questions',
+      );
+      expect(find.descendant(of: developer, matching: questions), findsNothing);
+      expect(
+        find.descendant(of: organizer, matching: questions),
+        findsOneWidget,
+      );
+      expect(
+        tester.getTopLeft(organizer).dy,
+        greaterThan(tester.getBottomLeft(developer).dy),
+      );
       expect(find.text('app@notahero.dk'), findsNothing);
       expect(find.byTooltip('Copy developer email'), findsNothing);
       expect(find.text('Write feedback'), findsNothing);

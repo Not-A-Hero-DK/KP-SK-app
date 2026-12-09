@@ -10,11 +10,10 @@
   "guideQuietSupportDetails": "If you would rather talk to someone, the safety hosts have a separate room.",
   "guideContactCopyAction": "Copy",
   "guideMealsSunday": "Sunday",
-  "guideSafetyPolicies": "Safety policies",
+  "guideSafetyPolicies": "Safety Policies",
   "guideOpenLinkFailed": "Could not open this link on this device.",
   "venueFullscreen": "Open full screen",
   "venueRotateMap": "Rotate map",
-  "venueOfflineMap": "Offline map",
   "guideSafetyOnSite": "Safety on site",
   "guideSafetyHosts": "Safety hosts",
   "guideQuietSpaces": "Quiet spaces",
@@ -26,7 +25,7 @@
   "guideEdition": "2027 Edition",
   "guideLicences": "Open-source licenses",
   "guideTravel": "Travel to Vejen",
-  "guideMeals": "Meals & practical essentials",
+  "guideMeals": "Meals & Practicals",
   "guideAccessibility": "Accessibility guide",
   "guideCopyEmail": "Copy contact email",
   "guideCopySource": "Copy official source link",
@@ -40,14 +39,29 @@
   "contactShowMyQr": "Show my QR code",
   "contactQrTapToEnlarge": "Tap the QR code to enlarge it",
   "todayWordmark": "Knudepunkt · {year}",
-  "@todayWordmark": {"placeholders":{"year":{"type":"int"}}},
+  "@todayWordmark": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
   "todayNewsLabel": "News",
   "todayWelcomeLabel": "App note",
   "todayWelcomeTitle": "Thanks for using the app!",
   "todayWelcomeBody": "Thanks for installing the Knudepunkt app. What works well, and what would you like to see added or improved? To tell me, go to About the app and choose Send feedback by email.",
   "todayDismissNews": "Dismiss news",
   "todayLocalTime": "{date} · {time} CET",
-  "@todayLocalTime": {"placeholders":{"date":{"type":"String"},"time":{"type":"String"}}},
+  "@todayLocalTime": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "offlineVenueMaps": "Venue & room maps",
   "offlineMapsUnavailable": "No floor plans are bundled in this build.",
   "offlineMapsIncluded": "The sports center and hotel floor plans work offline.",
@@ -55,12 +69,8 @@
   "groundFloor": "Ground floor",
   "basementFloor": "Basement",
   "venueHotelFirstFloor": "First floor",
-  "campusOverviewTitle": "Area map",
   "campusMainVenue": "Main venue",
   "campusParking": "Main-venue parking",
-  "campusGoogleMapOnline": "Choose a view to open online in Google Maps.",
-  "campusMapLayer": "Map",
-  "campusSatelliteLayer": "Satellite",
   "venueHotelTab": "Hotel",
   "venueHostelTab": "Danhostel",
   "venueHostelRouteSummary": "About 150 m from the main venue along paved paths.",
@@ -113,7 +123,13 @@
   "guidePushPermissionDenied": "Allow notifications for Knudepunkt in your device settings to receive updates.",
   "guidePushChangeFailed": "Could not change event notifications. Check your connection and try again.",
   "guideUnreadPushUpdates": "{count, plural, one{Event updates, 1 unread} other{Event updates, {count} unread}}",
-  "@guideUnreadPushUpdates": {"placeholders": {"count": {"type": "int"}}},
+  "@guideUnreadPushUpdates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "guidePushEmpty": "No event updates received.",
   "allowMobileDownloads": "Download on Mobile Data",
   "allowMobileDownloadsHint": "Allow downloads when Wi-Fi isn't available.",
@@ -136,10 +152,40 @@
   "programmeReminderMinutes": "{minutes} min",
   "programmeReminderHours": "{hours} h",
   "programmeReminderHourAndMinutes": "{hours} h {minutes} min",
-  "@programmeReminderBody": {"placeholders":{"time":{"type":"String"},"room":{"type":"String"}}},
-  "@programmeReminderMinutes": {"placeholders":{"minutes":{"type":"int"}}},
-  "@programmeReminderHours": {"placeholders":{"hours":{"type":"int"}}},
-  "@programmeReminderHourAndMinutes": {"placeholders":{"hours":{"type":"int"},"minutes":{"type":"int"}}},
+  "@programmeReminderBody": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "@programmeReminderMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@programmeReminderHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "@programmeReminderHourAndMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "contactMessagingApps": "Messaging apps",
   "contactSocialProfiles": "Social profiles",
   "contactOtherLinks": "Other links and details",
@@ -171,10 +217,22 @@
   "filterMatchNote": "An activity can match any selected option within each group. It must match all groups you filter.",
   "applyProgrammeFilters": "Apply filters",
   "activeProgrammeFilters": "Filter ({count})",
-  "@activeProgrammeFilters": {"placeholders": {"count": {"type": "int"}}},
+  "@activeProgrammeFilters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "programmeAllTab": "All",
   "programmeSavedTab": "My Schedule ({count})",
-  "@programmeSavedTab": {"placeholders": {"count": {"type": "int"}}},
+  "@programmeSavedTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "programmeFilterRooms": "Room",
   "programmeRefreshHeading": "Could not refresh program",
   "programmeUnavailableHeading": "Program unavailable",
@@ -188,11 +246,23 @@
   "aboutProgrammeActivity": "About this activity",
   "programmeUnscheduledDetail": "You can save this activity now and check again for times and rooms.",
   "programmeSessionCount": "{count, plural, one{1 session} other{{count} sessions}}",
-  "@programmeSessionCount": {"placeholders": {"count": {"type": "int"}}},
+  "@programmeSessionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "timetable": "Timetable",
   "timetableStarts": "Time",
   "timetableDate": "Room timetable · {date}",
-  "@timetableDate": {"placeholders": {"date": {"type": "String"}}},
+  "@timetableDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "unpublishedRoom": "Room not published",
   "activitiesWithoutTimes": "Activities without a session time",
   "scheduleNotPublished": "The schedule has not been published yet.",
@@ -223,9 +293,21 @@
   "bookPending": "The 2027 edition will appear here when the book team publishes it.",
   "developmentCredit": "Developed by Not A Hero",
   "saveSession": "Save {title}",
-  "@saveSession": {"placeholders": {"title": {"type": "String"}}},
+  "@saveSession": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "removeSession": "Remove {title} from saved activities",
-  "@removeSession": {"placeholders": {"title": {"type": "String"}}},
+  "@removeSession": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "saveActivity": "Save activity",
   "removeSavedActivity": "Remove from My Schedule",
   "emptyProgramme": "No activities match these filters.",
@@ -263,7 +345,13 @@
   "unassignedPurchase": "Unassigned",
   "savedActivitiesLoadError": "Could not open saved activities.",
   "complexity": "Complexity {rating}/5",
-  "@complexity": {"placeholders": {"rating": {"type": "int"}}},
+  "@complexity": {
+    "placeholders": {
+      "rating": {
+        "type": "int"
+      }
+    }
+  },
   "programmeComplexityLabel": "Complexity",
   "programmeInteractionLabel": "Interaction",
   "programmeComplexityHelp": "Complexity is how much prior knowledge or practice you need to get the most out of the activity.",
@@ -273,7 +361,13 @@
   "programmeInteractionLow": "1: Mostly listen, watch or work independently.",
   "programmeInteractionHigh": "5: Active participation is essential for most of the activity.",
   "interaction": "Interaction {rating}/5",
-  "@interaction": {"placeholders": {"rating": {"type": "int"}}},
+  "@interaction": {
+    "placeholders": {
+      "rating": {
+        "type": "int"
+      }
+    }
+  },
   "presentation": "Presentation",
   "panel": "Panel",
   "conversation": "Conversation",
@@ -364,7 +458,7 @@
   "programmeViewMenu": "View program as",
   "programmeEnglishNotice": "The program is shown in English.",
   "guideAppVersion": "Version",
-  "guideAboutIndependent": "This app is developed independently of the event organizers. For venue, ticket, or program questions, contact the organizers.",
+  "guideAboutIndependent": "This app is developed independently of the event organizers.",
   "guideFeedbackSection": "App feedback",
   "guideFeedbackIntro": "Use email if you'd like a reply from the developer.",
   "guideFeedback": "Send feedback by email",
@@ -426,18 +520,30 @@
   "guideFaqOnSite": "On site",
   "guideFaqStay": "Accommodation",
   "guideFaqTickets": "Tickets & extras",
-  "guideOfficialFaq": "Official FAQ",
-  "guideOfficialOrganisers": "Full organizer credits",
-  "guideFaqLanguageNote": "The FAQ answers are in English and are available offline.",
+  "guideOfficialFaq": "FAQ",
+  "guideOfficialOrganisers": "Full Organizer Credits",
+  "guideFaqLanguageNote": "The other FAQ answers are in English. All answers are available offline.",
   "todayComingUp": "Coming up",
   "todayNothingComingUp": "No activities start in the next hour.",
   "todaySessionProgress": "{percent}% elapsed",
-  "@todaySessionProgress": {"placeholders": {"percent": {"type": "int"}}},
+  "@todaySessionProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "todayNothingOnNow": "Nothing is going on right now.",
   "todayCheckBackOn": "Knudepunkt starts on {date}. Check back during the event to see what’s on.",
   "todayEventEnded": "Knudepunkt has ended.",
   "todayNoUpcoming": "There are no upcoming activities.",
-  "@todayCheckBackOn": {"placeholders":{"date":{"type":"String"}}},
+  "@todayCheckBackOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "programmePastEvents": "Past events",
   "programmeDisplayOptions": "Display options",
   "programmeShowHourSeparators": "Show hourly separators",
@@ -445,7 +551,14 @@
   "programmeRoomNoResults": "No matching rooms",
   "programmeRoomsSelected": "{count} selected",
   "programmeNoRoomSelection": "All rooms",
-  "@programmeRoomsSelected": {"placeholders":{"count":{"type":"int","format":"decimalPattern"}}},
+  "@programmeRoomsSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "programmeRoomDone": "Done",
   "programmeClearRooms": "Clear",
   "guideOfflineWebsite": "Open official website",
@@ -578,5 +691,38 @@
   "travelNoMobilePay": "No MobilePay",
   "travelSmsBookingHint": "Include your name, pickup address and time, and number of passengers. Nothing is sent until you send it yourself. If the draft is empty, paste the SMS template.",
   "travelCopySmsTemplate": "Copy SMS template",
-  "travelSmsBookingTemplate": "Name:\nPickup address:\nPickup time:\nNumber of passengers:"
+  "travelSmsBookingTemplate": "Name:\nPickup address:\nPickup time:\nNumber of passengers:",
+  "guideAboutOrganizerQuestions": "For venue, ticket, or program questions, contact the organizers.",
+  "venueWifiTitle": "Wi-Fi at the venue",
+  "venueWifiDismiss": "Dismiss Wi-Fi card",
+  "venueWifiQuestion": "How do I connect to Wi-Fi?",
+  "venueWifiNoPassword": "Both networks are open. No password is needed.",
+  "venueWifiOneLocation": "{network} — {place} only.",
+  "venueWifiTwoLocations": "{network} — {firstPlace} and {secondPlace}.",
+  "@venueWifiOneLocation": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "@venueWifiTwoLocations": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "firstPlace": {
+        "type": "String"
+      },
+      "secondPlace": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNotificationTesting": "Notification Testing",
+  "kpRequestTimedOut": "The request took too long. Try again.",
+  "kpSavedAccountShown": "Showing the last account details loaded."
 }

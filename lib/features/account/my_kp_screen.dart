@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -62,7 +64,7 @@ class _MyKpScreenState extends State<MyKpScreen> {
   bool _signingIn = false;
   bool _showPassword = false;
   bool _canRetryRefresh = false;
-  String? _error;
+  String Function(AppLocalizations)? _error;
   bool _sessionExpired = false;
 
   @override
@@ -166,13 +168,13 @@ class _MyKpScreenState extends State<MyKpScreen> {
       }
     } catch (error) {
       if (!mounted) return;
-      final strings = AppLocalizations.of(context)!;
       setState(() {
         _canRetryRefresh = retryRefresh;
         _error = switch (error) {
-          InvalidCredentials() => strings.invalidCredentials,
-          AccountApiUnavailable() => strings.accountApiNotReady,
-          _ => errorMessage(strings),
+          InvalidCredentials() => (strings) => strings.invalidCredentials,
+          AccountApiUnavailable() => (strings) => strings.accountApiNotReady,
+          TimeoutException() => (strings) => strings.kpRequestTimedOut,
+          _ => errorMessage,
         };
       });
     } finally {
@@ -225,7 +227,11 @@ class _MyKpScreenState extends State<MyKpScreen> {
                       icon: _canRetryRefresh
                           ? Icons.cloud_off_outlined
                           : Icons.error_outline,
-                      title: error,
+                      title: error(strings),
+                      message: _canRetryRefresh && account != null
+                          ? strings.kpSavedAccountShown
+                          : null,
+                      quiet: _canRetryRefresh && account != null,
                       retry: _canRetryRefresh ? _refresh : null,
                     ),
                     const SizedBox(height: 16),
@@ -719,18 +725,22 @@ class _AccountNotice extends StatelessWidget {
     required this.title,
     this.message,
     this.retry,
+    this.quiet = false,
   });
 
   final IconData icon;
   final String title;
   final String? message;
   final VoidCallback? retry;
+  final bool quiet;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final warning = icon == Icons.schedule_outlined;
-    final (background, foreground) = warning
+    final (background, foreground) = quiet
+        ? (theme.colorScheme.surfaceContainerLow, theme.colorScheme.onSurface)
+        : warning
         ? theme.brightness == Brightness.dark
               ? (const Color(0xff574016), const Color(0xffffdf9b))
               : (const Color(0xffffe5b3), const Color(0xff442d01))

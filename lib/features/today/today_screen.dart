@@ -9,6 +9,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
 import '../programme/programme.dart';
 import '../programme/programme_screen.dart';
+import '../venue/venue_wifi.dart';
 import 'today_announcements.dart';
 import 'today_news_card.dart';
 
@@ -209,6 +210,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
         .where((item) => !widget.dismissedNewsIds.contains('feed:${item.id}'))
         .firstOrNull;
     final welcomeId = 'welcome:kp-${edition.year}:v1';
+    final wifiId = 'venue-wifi:kp-${edition.year}:v1';
     final newsId = currentAnnouncement != null
         ? 'feed:${currentAnnouncement.id}'
         : widget.onAboutApp != null &&
@@ -259,6 +261,23 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                   onAction: currentAnnouncement == null
                       ? widget.onAboutApp
                       : null,
+                ),
+                const SizedBox(height: 20),
+              ],
+              if (edition.year == 2027 &&
+                  !widget.dismissedNewsIds.contains(wifiId)) ...[
+                TodayNewsCard(
+                  key: ValueKey(wifiId),
+                  brand: edition.brand,
+                  icon: Icons.wifi,
+                  label: strings.todayNewsLabel,
+                  title: strings.venueWifiTitle,
+                  body: venueWifiDetails(strings),
+                  closeLabel: strings.venueWifiDismiss,
+                  dismissKey: const Key('today-dismiss-wifi'),
+                  onDismiss: widget.onDismissNews == null
+                      ? null
+                      : () => widget.onDismissNews!(wifiId),
                 ),
                 const SizedBox(height: 20),
               ],

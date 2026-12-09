@@ -863,18 +863,38 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           ),
         ),
       if (controller.loadFailed)
-        _ProgrammeCallout(
-          title: strings.programmeRefreshHeading,
-          body: scoped.isEmpty
-              ? strings.liveProgrammeError
-              : strings.cachedProgrammeRefreshFailed,
-          icon: Icons.error_outline,
-          tone: _ProgrammeTone.error,
-          action: OutlinedButton(
-            onPressed: controller.refresh,
-            child: Text(strings.retry),
+        if (scoped.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Text(
+                    strings.cachedProgrammeRefreshFailed,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                  TextButton(
+                    onPressed: controller.refresh,
+                    child: Text(strings.retry),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          _ProgrammeCallout(
+            title: strings.programmeRefreshHeading,
+            body: strings.liveProgrammeError,
+            icon: Icons.error_outline,
+            tone: _ProgrammeTone.error,
+            action: OutlinedButton(
+              onPressed: controller.refresh,
+              child: Text(strings.retry),
+            ),
           ),
-        ),
       if (waitingForSchedule || noPublishedTimes)
         _ProgrammeCallout(
           title: waitingForSchedule

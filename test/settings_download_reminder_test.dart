@@ -20,7 +20,13 @@ void main() {
     await tester.pumpWidget(_app(prefs, scheduler));
 
     final scroll = find.byType(Scrollable).first;
-    final row = find.byKey(const Key('test-programme-reminder'));
+    final testing = find.byKey(
+      const Key('settings-notification-testing-panel'),
+    );
+    final row = find.descendant(
+      of: testing,
+      matching: find.byKey(const Key('test-programme-reminder')),
+    );
     final enable = find.text('Allow notifications');
     await tester.dragUntilVisible(
       enable.hitTestable(),
@@ -29,8 +35,19 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.text('Notifications are not allowed on this device.'),
+      find.descendant(of: testing, matching: find.text('Notification Testing')),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: testing,
+        matching: find.text('Notifications are not allowed on this device.'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(testing).dy,
+      greaterThan(tester.getBottomLeft(find.text('Offline downloads')).dy),
     );
     expect(tester.widget<OutlinedButton>(row).onPressed, isNull);
     expect(driver.requests, 0);
@@ -68,7 +85,10 @@ void main() {
       findsOneWidget,
     );
     expect(tester.widget<OutlinedButton>(row).onPressed, isNull);
-    final system = find.text('Open notification settings');
+    final system = find.descendant(
+      of: testing,
+      matching: find.text('Open notification settings'),
+    );
     await tester.dragUntilVisible(
       system.hitTestable(),
       scroll,
@@ -84,7 +104,7 @@ void main() {
     await tester.dragUntilVisible(
       publicPush.hitTestable(),
       scroll,
-      const Offset(0, -120),
+      const Offset(0, 120),
     );
     expect(
       tester
@@ -135,6 +155,63 @@ void main() {
     expect(driver.requests, 0);
   });
 
+  testWidgets('language checkmark is only shown inside the open menu', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1250));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final prefs = ValueNotifier(const AppPreferences());
+    addTearDown(prefs.dispose);
+    final driver = _TestDriver();
+    final scheduler = ProgrammeReminderScheduler(driver: driver);
+    await tester.pumpWidget(_app(prefs, scheduler));
+    await tester.pumpAndSettle();
+    final dropdown = find.byKey(const Key('app-language-dropdown'));
+    await tester.scrollUntilVisible(dropdown, 120);
+    final selected = find.descendant(
+      of: dropdown,
+      matching: find.byIcon(Icons.check),
+    );
+    expect(selected, findsNothing);
+    expect(
+      find.descendant(of: dropdown, matching: find.text('English')),
+      findsOneWidget,
+    );
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+
+    Finder menuItem(String label) =>
+        find.widgetWithText(DropdownMenuItem<String>, label);
+    Finder menuCheck(String label) => find.descendant(
+      of: menuItem(label),
+      matching: find.byIcon(Icons.check),
+    );
+    expect(menuCheck('English'), findsOneWidget);
+    expect(menuCheck('Dansk'), findsNothing);
+    await tester.tap(menuItem('Dansk'));
+    await tester.pumpAndSettle();
+    expect(prefs.value.languageCode, 'da');
+    expect(selected, findsNothing);
+    expect(
+      find.descendant(of: dropdown, matching: find.text('Dansk')),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    prefs.value = AppPreferences.fromJson(prefs.value.toJson());
+    await tester.pumpWidget(_app(prefs, scheduler));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(dropdown, 120);
+    expect(selected, findsNothing);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    expect(menuCheck('Dansk'), findsOneWidget);
+    expect(menuCheck('English'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(selected, findsNothing);
+  });
+
   test('reminder and download preferences survive edits and storage', () {
     final initial = AppPreferences.fromJson({});
     expect(initial.allowMobileDownloads, isFalse);
@@ -162,7 +239,7 @@ void main() {
   testWidgets(
     'mobile data is opt-in and reminders ask permission only when enabled',
     (tester) async {
-      await tester.binding.setSurfaceSize(const Size(430, 1050));
+      await tester.binding.setSurfaceSize(const Size(430, 1250));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final prefs = ValueNotifier(const AppPreferences());
       addTearDown(prefs.dispose);
@@ -207,7 +284,7 @@ void main() {
       expect(prefs.value.allowMobileDownloads, isTrue);
       expect(requests, 0);
       final reminders = find.descendant(
-        of: find.byKey(const Key('settings-notification-panel')),
+        of: group,
         matching: find.byKey(const Key('programme-reminder-lead')),
       );
       await tester.scrollUntilVisible(reminders, 140, scrollable: list);
@@ -241,6 +318,30 @@ void main() {
       final languageTitle = find.text(strings.languagePreference);
       final languageDropdown = find.byKey(const Key('app-language-dropdown'));
       final languageHint = find.text(strings.programmeEnglishNotice);
+      final badge = find.descendant(
+        of: group,
+        matching: find.byKey(const Key('show-badge-text')),
+      );
+      final publicPush = find.descendant(
+        of: group,
+        matching: find.byKey(const Key('public-event-notifications')),
+      );
+      expect(
+        tester.getTopLeft(badge).dy,
+        lessThan(tester.getTopLeft(mobile).dy),
+      );
+      expect(
+        tester.getTopLeft(mobile).dy,
+        lessThan(tester.getTopLeft(publicPush).dy),
+      );
+      expect(
+        tester.getTopLeft(publicPush).dy,
+        lessThan(tester.getTopLeft(languageDropdown).dy),
+      );
+      expect(
+        tester.getTopLeft(languageDropdown).dy,
+        lessThan(tester.getTopLeft(reminders).dy),
+      );
       expect(
         tester.getCenter(languageTitle).dy,
         closeTo(tester.getCenter(languageDropdown).dy, 1),

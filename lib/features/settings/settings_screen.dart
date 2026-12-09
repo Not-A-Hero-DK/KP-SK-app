@@ -211,7 +211,7 @@ abstract interface class AppPreferencesStore {
   Future<void> write(AppPreferences preferences);
 }
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
     required this.preferences,
@@ -227,8 +227,53 @@ class SettingsScreen extends StatelessWidget {
   final Future<bool> Function()? requestReminderPermission;
   final ProgrammeReminderScheduler? reminderScheduler;
 
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
+  ProgrammeReminderPermission? _permission;
+  bool _busy = false;
+  int _checkRevision = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Event Updates can grant OS permission while this route is still in the
+    // stack. Refresh after its shared push preference changes as well as resume.
+    PushNotificationsScope.of(context);
+    unawaited(_check());
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reminderScheduler != oldWidget.reminderScheduler) {
+      _permission = null;
+      unawaited(_check());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_check());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   Future<void> _change(BuildContext context, AppPreferences next) async {
-    if (await onChanged(next) || !context.mounted) return;
+    if (await widget.onChanged(next) || !context.mounted) return;
     final strings = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(strings.settingsSaveFailed)));
@@ -238,7 +283,7 @@ class SettingsScreen extends StatelessWidget {
     final strings = AppLocalizations.of(context)!;
     if (!context.mounted || choice == null) return;
     if (choice > 0) {
-      final permission = requestReminderPermission;
+      final permission = widget.requestReminderPermission;
       if (permission == null || !await permission()) {
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -249,7 +294,7 @@ class SettingsScreen extends StatelessWidget {
       }
     }
     if (context.mounted) {
-      await _change(context, preferences.value.withReminderLead(choice));
+      await _change(context, widget.preferences.value.withReminderLead(choice));
     }
   }
 
@@ -270,7 +315,7 @@ class SettingsScreen extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 620),
                   child: ValueListenableBuilder(
-                    valueListenable: preferences,
+                    valueListenable: widget.preferences,
                     builder: (context, current, child) {
                       final activeLanguage =
                           current.languageCode ??
@@ -319,7 +364,7 @@ class SettingsScreen extends StatelessWidget {
                                 description: strings.badgeTextExplanation,
                                 onChanged: (value) => _change(
                                   context,
-                                  preferences.value.copyWith(
+                                  widget.preferences.value.copyWith(
                                     showBadgeText: value,
                                   ),
                                 ),
@@ -332,84 +377,12 @@ class SettingsScreen extends StatelessWidget {
                                 description: strings.allowMobileDownloadsHint,
                                 onChanged: (value) => _change(
                                   context,
-                                  preferences.value.copyWith(
+                                  widget.preferences.value.copyWith(
                                     allowMobileDownloads: value,
                                   ),
                                 ),
                               ),
                               const Divider(height: 1),
-                              _SettingsControlRow(
-                                title: strings.languagePreference,
-                                description: strings.programmeEnglishNotice,
-                                dropdown: true,
-                                control: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: scheme.outlineVariant,
-                                    ),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Semantics(
-                                    label: strings.languagePreference,
-                                    child: DropdownButtonHideUnderline(
-                                      child: DropdownButton<String>(
-                                        key: const Key('app-language-dropdown'),
-                                        value: activeLanguage,
-                                        isExpanded: true,
-                                        itemHeight: null,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        items: [
-                                          for (final language
-                                              in appLanguages.entries)
-                                            DropdownMenuItem(
-                                              value: language.key,
-                                              child: _LanguageOption(
-                                                label: language.value,
-                                                flag:
-                                                    _languageFlags[language
-                                                        .key]!,
-                                                selected:
-                                                    activeLanguage ==
-                                                    language.key,
-                                              ),
-                                            ),
-                                        ],
-                                        onChanged: (value) {
-                                          if (value != null &&
-                                              current.languageCode != value) {
-                                            _change(
-                                              context,
-                                              current.withLanguage(value),
-                                            );
-                                          }
-                                        },
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 24),
-                          _SettingsPanel(
-                            key: const Key('settings-notification-panel'),
-                            heading: strings.settingsNotifications,
-                            icon: Icons.notifications_outlined,
-                            children: [
-                              if (reminderScheduler != null ||
-                                  requestReminderPermission != null)
-                                _NotificationControls(
-                                  scheduler: reminderScheduler,
-                                  requestPermission: requestReminderPermission,
-                                  minutes: current.reminderLeadMinutes,
-                                  onLeadChanged: (value) =>
-                                      _selectLead(context, value),
-                                ),
-                              if (reminderScheduler != null ||
-                                  requestReminderPermission != null)
-                                const Divider(height: 1),
                               _SettingsToggle(
                                 key: const Key('public-event-notifications'),
                                 title: strings.guidePushEnable,
@@ -458,6 +431,73 @@ class SettingsScreen extends StatelessWidget {
                                     ),
                                   ),
                                 ),
+                              const Divider(height: 1),
+                              _SettingsControlRow(
+                                title: strings.languagePreference,
+                                description: strings.programmeEnglishNotice,
+                                dropdown: true,
+                                control: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    border: Border.all(
+                                      color: scheme.outlineVariant,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Semantics(
+                                    label: strings.languagePreference,
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        key: const Key('app-language-dropdown'),
+                                        value: activeLanguage,
+                                        isExpanded: true,
+                                        itemHeight: null,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        ),
+                                        selectedItemBuilder: (context) => [
+                                          for (final language
+                                              in appLanguages.entries)
+                                            _LanguageOption(
+                                              label: language.value,
+                                              flag:
+                                                  _languageFlags[language.key]!,
+                                            ),
+                                        ],
+                                        items: [
+                                          for (final language
+                                              in appLanguages.entries)
+                                            DropdownMenuItem(
+                                              value: language.key,
+                                              child: _LanguageOption(
+                                                label: language.value,
+                                                flag:
+                                                    _languageFlags[language
+                                                        .key]!,
+                                                selected:
+                                                    activeLanguage ==
+                                                    language.key,
+                                              ),
+                                            ),
+                                        ],
+                                        onChanged: (value) {
+                                          if (value != null &&
+                                              current.languageCode != value) {
+                                            _change(
+                                              context,
+                                              current.withLanguage(value),
+                                            );
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (widget.reminderScheduler != null ||
+                                  widget.requestReminderPermission != null) ...[
+                                const Divider(height: 1),
+                                _reminderLead(context, current),
+                              ],
                             ],
                           ),
                           const SizedBox(height: 24),
@@ -475,7 +515,7 @@ class SettingsScreen extends StatelessWidget {
                                 description: strings.colourBlindExplanation,
                                 onChanged: (value) => _change(
                                   context,
-                                  preferences.value.copyWith(
+                                  widget.preferences.value.copyWith(
                                     colourBlind: value,
                                   ),
                                 ),
@@ -485,7 +525,9 @@ class SettingsScreen extends StatelessWidget {
                                 percent: current.appTextPercent,
                                 onChanged: (percent) => _change(
                                   context,
-                                  preferences.value.withAppTextPercent(percent),
+                                  widget.preferences.value.withAppTextPercent(
+                                    percent,
+                                  ),
                                 ),
                               ),
                             ],
@@ -503,10 +545,21 @@ class SettingsScreen extends StatelessWidget {
                                   Icons.chevron_right,
                                   color: accent,
                                 ),
-                                onTap: showDownloads,
+                                onTap: widget.showDownloads,
                               ),
                             ],
                           ),
+                          if (widget.reminderScheduler != null) ...[
+                            const SizedBox(height: 24),
+                            _SettingsPanel(
+                              key: const Key(
+                                'settings-notification-testing-panel',
+                              ),
+                              heading: strings.settingsNotificationTesting,
+                              icon: Icons.notifications_outlined,
+                              children: [_notificationTesting(context)],
+                            ),
+                          ],
                         ],
                       );
                     },
@@ -610,67 +663,11 @@ class SettingsScreen extends StatelessWidget {
       ),
     );
   }
-}
-
-class _NotificationControls extends StatefulWidget {
-  const _NotificationControls({
-    this.scheduler,
-    this.requestPermission,
-    required this.minutes,
-    required this.onLeadChanged,
-  });
-
-  final ProgrammeReminderScheduler? scheduler;
-  final Future<bool> Function()? requestPermission;
-  final int? minutes;
-  final Future<void> Function(int?) onLeadChanged;
-
-  @override
-  State<_NotificationControls> createState() => _NotificationControlsState();
-}
-
-class _NotificationControlsState extends State<_NotificationControls>
-    with WidgetsBindingObserver {
-  ProgrammeReminderPermission? _permission;
-  bool _busy = false;
-  int _checkRevision = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Event Updates can grant OS permission while this route is still in the
-    // stack. Refresh after its shared push preference changes as well as resume.
-    PushNotificationsScope.of(context);
-    unawaited(_check());
-  }
-
-  @override
-  void didUpdateWidget(covariant _NotificationControls oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.scheduler != oldWidget.scheduler) unawaited(_check());
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_check());
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
 
   Future<void> _check() async {
-    final scheduler = widget.scheduler;
-    if (scheduler == null) return;
     final revision = ++_checkRevision;
+    final scheduler = widget.reminderScheduler;
+    if (scheduler == null) return;
     final state = await scheduler.notificationPermission();
     if (mounted && revision == _checkRevision) {
       setState(() => _permission = state);
@@ -692,14 +689,14 @@ class _NotificationControlsState extends State<_NotificationControls>
           .showSnackBar(SnackBar(content: Text(message)));
 
   Future<void> _enable() => _attempt(() async {
-    final requestPermission = widget.requestPermission;
+    final requestPermission = widget.requestReminderPermission;
     if (requestPermission == null) return;
     await requestPermission();
     if (mounted) await _check();
   });
 
   Future<void> _openSystem() => _attempt(() async {
-    final opened = await widget.scheduler?.openNotificationSettings(
+    final opened = await widget.reminderScheduler?.openNotificationSettings(
       remindersOnly: _permission == ProgrammeReminderPermission.channelDisabled,
     );
     if (!mounted || opened == true) return;
@@ -708,7 +705,7 @@ class _NotificationControlsState extends State<_NotificationControls>
 
   Future<void> _test() => _attempt(() async {
     final strings = AppLocalizations.of(context)!;
-    final scheduler = widget.scheduler;
+    final scheduler = widget.reminderScheduler;
     if (scheduler == null) return;
     if (_permission == ProgrammeReminderPermission.unsupported) {
       await showDialog<void>(
@@ -755,8 +752,48 @@ class _NotificationControlsState extends State<_NotificationControls>
         : strings.programmeReminderHourAndMinutes(hours, remainder);
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _reminderLead(BuildContext context, AppPreferences current) {
+    final strings = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return _SettingsControlRow(
+      title: strings.programmeReminders,
+      description: strings.programmeReminderLead,
+      dropdown: true,
+      control: DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(color: theme.colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Semantics(
+          label: strings.programmeReminderLead,
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<int>(
+              key: const Key('programme-reminder-lead'),
+              value: current.reminderLeadMinutes ?? 0,
+              isExpanded: true,
+              itemHeight: null,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              items: [
+                for (final minutes in [0, ..._reminderLeadChoices])
+                  DropdownMenuItem(
+                    value: minutes,
+                    child: Text(_leadLabel(strings, minutes)),
+                  ),
+              ],
+              onChanged: _busy || widget.requestReminderPermission == null
+                  ? null
+                  : (value) => _attempt(() async {
+                      await _selectLead(context, value);
+                      if (mounted) await _check();
+                    }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _notificationTesting(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final status = switch (_permission) {
@@ -780,91 +817,48 @@ class _NotificationControlsState extends State<_NotificationControls>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SettingsControlRow(
-            padding: EdgeInsets.zero,
-            title: strings.programmeReminders,
-            description: strings.programmeReminderLead,
-            dropdown: true,
-            control: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Semantics(
-                label: strings.programmeReminderLead,
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<int>(
-                    key: const Key('programme-reminder-lead'),
-                    value: widget.minutes ?? 0,
-                    isExpanded: true,
-                    itemHeight: null,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    items: [
-                      for (final minutes in [0, ..._reminderLeadChoices])
-                        DropdownMenuItem(
-                          value: minutes,
-                          child: Text(_leadLabel(strings, minutes)),
-                        ),
-                    ],
-                    onChanged: _busy || widget.requestPermission == null
-                        ? null
-                        : (value) => _attempt(() async {
-                            await widget.onLeadChanged(value);
-                            if (mounted) await _check();
-                          }),
-                  ),
-                ),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              status,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          if (widget.scheduler != null) ...[
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                status,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+          if (_permission == ProgrammeReminderPermission.disabled &&
+              widget.requestReminderPermission != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: _busy ? null : _enable,
+                child: Text(strings.settingsNotificationEnable),
               ),
             ),
-            if (_permission == ProgrammeReminderPermission.disabled &&
-                widget.requestPermission != null)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: _busy ? null : _enable,
-                  child: Text(strings.settingsNotificationEnable),
-                ),
+          if (_permission == ProgrammeReminderPermission.unavailable)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: _busy ? null : () => _attempt(_check),
+                child: Text(strings.settingsNotificationRefresh),
               ),
-            if (_permission == ProgrammeReminderPermission.unavailable)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: _busy ? null : () => _attempt(_check),
-                  child: Text(strings.settingsNotificationRefresh),
-                ),
-              ),
-            if (widget.scheduler!.supported)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  onPressed: _busy ? null : _openSystem,
-                  child: Text(strings.settingsNotificationOpenSystem),
-                ),
-              ),
-            const SizedBox(height: 8),
-          ],
-          if (widget.scheduler != null) ...[
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const Key('test-programme-reminder'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-              onPressed: _busy || !canTest ? null : _test,
-              icon: const Icon(Icons.notifications_active_outlined),
-              label: Text(strings.settingsNotificationTest),
             ),
-          ],
+          if (widget.reminderScheduler!.supported)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: _busy ? null : _openSystem,
+                child: Text(strings.settingsNotificationOpenSystem),
+              ),
+            ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            key: const Key('test-programme-reminder'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
+            onPressed: _busy || !canTest ? null : _test,
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: Text(strings.settingsNotificationTest),
+          ),
         ],
       ),
     );
@@ -874,8 +868,8 @@ class _NotificationControlsState extends State<_NotificationControls>
 class _LanguageOption extends StatelessWidget {
   const _LanguageOption({
     required this.label,
-    required this.selected,
     required this.flag,
+    this.selected = false,
   });
 
   final String label;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
@@ -12,6 +14,53 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 void main() {
+  testWidgets('a failed account refresh keeps account content and can retry', (
+    tester,
+  ) async {
+    final api = _AccountApi();
+    final programme = ProgrammeController([], _Favourites(), {});
+    addTearDown(programme.dispose);
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+
+    await tester.pumpWidget(
+      _app(
+        ListenableBuilder(
+          listenable: active,
+          builder: (context, child) => MyKpScreen(
+            api: api,
+            edition: ConferenceEdition.kp2027,
+            programme: programme,
+            active: active.value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Test badge'), findsOneWidget);
+
+    api.loadFailure = TimeoutException('Internal test detail');
+    active.value = false;
+    await tester.pumpAndSettle();
+    active.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Test badge'), findsOneWidget);
+    expect(find.text('The request took too long. Try again.'), findsOneWidget);
+    expect(
+      find.text('Showing the last account details loaded.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Internal test detail'), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    api.loadFailure = null;
+    final retry = find.widgetWithText(TextButton, 'Try again');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('Test badge'), findsOneWidget);
+    expect(find.text('Showing the last account details loaded.'), findsNothing);
+  });
   testWidgets('expired My KP removes private rows and shows sign-in again', (
     tester,
   ) async {
@@ -780,6 +829,7 @@ Widget _app(Widget child, {bool dark = false}) => MaterialApp(
 class _AccountApi implements ConferenceApi {
   bool expired = false;
   bool unavailable = false;
+  Object? loadFailure;
   final signInAttempts = <(String, String)>[];
   bool longPurchases = false;
 
@@ -787,27 +837,29 @@ class _AccountApi implements ConferenceApi {
   String get programmeSource => 'https://example.test';
 
   @override
-  Future<MyKp?> loadAccount() async => expired
-      ? null
-      : MyKp.fromJson({
-          'profile': {
-            'email': 'alex@example.test',
-            'first_name': 'Alex',
-            'last_name': 'Larsen',
-          },
-          'programme_items': <Object>[],
-          'tickets': [
-            {
-              'name': longPurchases
-                  ? 'Standard Ticket 1 of 3 with a very long name'
-                  : 'Test badge',
-              'participant_name': 'Alex Larsen',
-            },
-          ],
-          'addons': [
-            if (longPurchases) {'name': 'Conference book'},
-          ],
-        });
+  Future<MyKp?> loadAccount() async {
+    if (loadFailure case final failure?) throw failure;
+    if (expired) return null;
+    return MyKp.fromJson({
+      'profile': {
+        'email': 'alex@example.test',
+        'first_name': 'Alex',
+        'last_name': 'Larsen',
+      },
+      'programme_items': <Object>[],
+      'tickets': [
+        {
+          'name': longPurchases
+              ? 'Standard Ticket 1 of 3 with a very long name'
+              : 'Test badge',
+          'participant_name': 'Alex Larsen',
+        },
+      ],
+      'addons': [
+        if (longPurchases) {'name': 'Conference book'},
+      ],
+    });
+  }
 
   @override
   Future<MyKp> signIn(String email, String password) async {

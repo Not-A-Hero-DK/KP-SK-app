@@ -12,6 +12,7 @@ import '../../app/guide_header_style.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../notifications/push_notifications.dart';
 import '../venue/venue_maps_screen.dart';
+import '../venue/venue_wifi.dart';
 
 part 'guide_components.dart';
 part 'guide_topics.dart';
