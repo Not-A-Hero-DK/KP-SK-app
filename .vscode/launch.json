@@ -1,0 +1,33 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "KP: My KP Local (Android emulator)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "flutterMode": "debug",
+      "preLaunchTask": "KP/SK: forward emulator ports",
+      "toolArgs": [
+        "--dart-define",
+        "KP_API_URL=http://127.0.0.1:8000",
+        "--dart-define",
+        "KP_BOOK_PREVIEW=true",
+        "--dart-define",
+        "KP_BOOK_MANIFEST_URL=http://127.0.0.1:8081/manifest.json"
+      ]
+    },
+    {
+      "name": "KP: My KP Production (Android emulator)",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "deviceId": "emulator-5554",
+      "flutterMode": "debug",
+      "toolArgs": [
+        "--dart-define",
+        "KP_API_URL=https://mykp.knudepunkt27.dk"
+      ]
+    }
+  ]
+}
