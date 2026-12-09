@@ -45,7 +45,7 @@ add these repository variables.
 | Variable | Value |
 | --- | --- |
 | `PLAY_PACKAGE_NAME` | Permanent Android application ID. The first AAB establishes it in Play Console. |
-| `IOS_STORE_RELEASES_ENABLED` | Set to `true` when Apple signing and App Store Connect are configured. |
+| `IOS_STORE_RELEASES_ENABLED` | Set to `true` when Apple signing and App Store Connect are configured. If unset or false, both the simulator preview and signed iOS builds are skipped before requesting a macOS runner. |
 | `IOS_BUNDLE_ID` | Explicit Bundle ID registered with Apple and selected on the app record. |
 | `IOS_TEAM_ID` | Apple Developer Team ID. |
 | `IOS_TESTFLIGHT_GROUPS` | Exact TestFlight internal group names, comma-separated if there is more than one. |
