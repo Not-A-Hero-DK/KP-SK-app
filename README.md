@@ -82,7 +82,6 @@ Open [the local browser preview](http://127.0.0.1:8080/). This local helper keep
 programme and sign-in on the same origin. Plain `flutter run -d chrome` does
 not connect to Django.
 
-
 ### Try the offline Book reader
 
 Native debug builds show a clearly marked **Pride and Prejudice** placeholder
