@@ -4,6 +4,11 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      rebuild-beta-tag:
+        description: Rebuild the matching pubspec beta from main as a signed AAB. Does not publish.
+        type: string
+        required: false
   pull_request:
     paths:
       - .github/workflows/mobile-release.yml
@@ -59,7 +64,7 @@ jobs:
       - name: Require a release commit from main
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
-            echo 'Run the Play bootstrap build from main.' >&2
+            echo 'Run manual Android builds from main.' >&2
             exit 1
           fi
           git merge-base --is-ancestor HEAD refs/remotes/origin/main
@@ -68,9 +73,14 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
+          REBUILD_BETA_TAG: ${{ inputs.rebuild-beta-tag }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            python3 tool/release/version.py --build-only
+            if [[ -n "$REBUILD_BETA_TAG" ]]; then
+              python3 tool/release/version.py --tag "$REBUILD_BETA_TAG" --prerelease true
+            else
+              python3 tool/release/version.py --build-only
+            fi
           else
             python3 tool/release/version.py --tag "$RELEASE_TAG" --prerelease "$PRERELEASE"
           fi
@@ -113,12 +123,12 @@ jobs:
           path: build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
-      - name: Show Play bootstrap instructions
+      - name: Show manual bundle instructions
         if: github.event_name == 'workflow_dispatch'
         env:
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
         run: |
-          printf 'Download **android-store-bundle** and upload build **%s** through Play Console → Internal testing.\n' \
+          printf 'Download **android-store-bundle** and upload build **%s** through Play Console → the intended testing track.\n' \
             "$RELEASE_BUILD" >> "$GITHUB_STEP_SUMMARY"
 
   build-ios:

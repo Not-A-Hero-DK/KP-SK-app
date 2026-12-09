@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/features/info/information_screen.dart';
+import 'package:kp_sk_app/l10n/conference_localizations.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -39,7 +40,7 @@ void main() {
       final strings = lookupAppLocalizations(locale);
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: conferenceLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           locale: locale,
           theme: ConferenceEdition.kp2027.theme(

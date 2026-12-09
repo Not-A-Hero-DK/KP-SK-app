@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/features/book/book_screen.dart';
 import 'package:kp_sk_app/features/settings/settings_screen.dart';
-import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
+import 'package:kp_sk_app/l10n/conference_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -16,7 +16,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     await tester.pumpWidget(
       MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        localizationsDelegates: conferenceLocalizationsDelegates,
         supportedLocales: const [Locale('da')],
         locale: const Locale('da'),
         theme: ThemeData.dark(),
@@ -64,7 +64,7 @@ void main() {
       var openedOffline = false;
       await tester.pumpWidget(
         MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: conferenceLocalizationsDelegates,
           supportedLocales: const [Locale('en')],
           theme: ThemeData.dark(),
           home: SettingsScreen(
@@ -141,7 +141,7 @@ void main() {
 
       await tester.pumpWidget(
         const MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          localizationsDelegates: conferenceLocalizationsDelegates,
           supportedLocales: [Locale('en')],
           home: Scaffold(body: BookScreen(preview: true)),
         ),
