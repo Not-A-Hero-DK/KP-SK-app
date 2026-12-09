@@ -156,7 +156,7 @@ jobs:
           retention-days: 14
 
   publish-android:
-    name: ${{ needs.prepare.outputs.channel == 'beta' && 'Distribute to Play internal testers' || 'Stage Google Play production draft' }}
+    name: ${{ needs.prepare.outputs.channel == 'beta' && 'Distribute to Play Open Testing' || 'Stage Google Play production draft' }}
     if: github.event_name == 'release'
     needs: [prepare, build-android]
     runs-on: ubuntu-24.04

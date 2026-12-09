@@ -39,7 +39,7 @@ platform :android do
       package_name: ENV.fetch("PLAY_PACKAGE_NAME"),
       json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON"),
       aab: ENV.fetch("RELEASE_AAB"),
-      track: beta ? "internal" : "production",
+      track: beta ? "beta" : "production",
       release_status: beta ? "completed" : "draft",
       skip_upload_apk: true,
       skip_upload_metadata: true,
