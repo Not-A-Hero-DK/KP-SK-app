@@ -2,20 +2,21 @@
 
 The [Mobile store release workflow](../.github/workflows/mobile-release.yml)
 checks the Flutter source from `main` or the released tag and signs the
-required builds. Each store upload waits for its own signed build. To set up
-Play Internal Testing first, configure only the Android variables and secrets
-below. Enable iOS distribution once App Store Connect and iOS signing are ready.
+required builds. Each store upload waits for its own signed build. This
+workflow targets production only. Enable iOS distribution once App Store
+Connect and iOS signing are ready.
 
 | GitHub action | `pubspec.yaml` | Tag | Result |
 | --- | --- | --- | --- |
-| Run workflow from `main` | `0.1.0+1` or `0.1.0-beta.1+2` | | Signed Android App Bundle with build number 1 for the first Play Console upload |
-| Publish a prerelease | `0.1.0-beta.1+2` | `v0.1.0-beta.1` | Google Play Open Testing and the configured TestFlight groups if iOS distribution is enabled |
-| Publish a stable release | `0.1.0+3` | `v0.1.0` | Google Play production draft and, if enabled, an Apple App Store version with the build selected |
+| Run workflow from `main` | `1.0.0+6` | | Signed Android App Bundle for build 6; no upload |
+| Publish a regular GitHub release | `1.0.0+6` | `v1.0.0` | Play production review (or draft when configured) and, if enabled, an App Store version with the build selected |
 
 The stores get the numeric marketing version and build number, for example
 `0.1.0 (2)`. Increase the build number across every store upload, including
 the first manual upload. Use a new stable marketing version for each App
-Store release. A GitHub draft is inert until it is published.
+Store release. A GitHub draft is inert until it is published. Prereleases
+and suffix-bearing versions are rejected by the current workflow; existing
+published test releases and older tags are not modified.
 
 For Play release notes, include one UTF-8 file per store locale at
 `fastlane/metadata/android/<locale>/changelogs/<build>.txt` in the release commit.
@@ -24,9 +25,8 @@ without changing the listing or screenshots. It rejects a partial set and
 skips notes when no files are supplied. App Store Connect and Google Play still
 apply their own review and account requirements.
 
-The optional `rebuild-beta-tag` workflow input is an artifact-only recovery
-build. It does not publish to any store. For future releases, use a published
-GitHub prerelease to trigger automatic Open Testing distribution.
+A manual workflow run only builds an artifact; it has no store upload job.
+For production, publish a regular GitHub Release on a matching stable tag.
 
 ## Publisher and app identity
 
@@ -45,10 +45,10 @@ add these repository variables.
 | Variable | Value |
 | --- | --- |
 | `PLAY_PACKAGE_NAME` | Permanent Android application ID. The first AAB establishes it in Play Console. |
+| `PLAY_PRODUCTION_SUBMIT_FOR_REVIEW` | Unset or `true` submits regular GitHub releases for Play production review. Set `false` to stage a production draft instead. Inspect Publishing overview for unrelated pending changes before publishing from GitHub. Google controls review and publication. |
 | `IOS_STORE_RELEASES_ENABLED` | Set to `true` when Apple signing and App Store Connect are configured. If unset or false, both the simulator preview and signed iOS builds are skipped before requesting a macOS runner. |
 | `IOS_BUNDLE_ID` | Explicit Bundle ID registered with Apple and selected on the app record. |
 | `IOS_TEAM_ID` | Apple Developer Team ID. |
-| `IOS_TESTFLIGHT_GROUPS` | Exact TestFlight internal group names, comma-separated if there is more than one. |
 | `IOS_USES_NON_EXEMPT_ENCRYPTION` | `true` or `false` for the shipping build, based on its export compliance. Complete any related documentation in App Store Connect. |
 
 In [GitHub environments](https://github.com/Not-A-Hero-DK/KP-SK-app/settings/environments),
@@ -99,19 +99,9 @@ expire or are replaced.
    App Store Connect API → Team Keys**. The Account Holder requests API
    access if needed. Create a key with the **App Manager** role. Download the
    `.p8` and record its Key ID and the team's Issuer ID for the `app-store`
-   secrets. The workflow uses the key to upload builds, assign TestFlight
-   groups and attach builds to App Store draft versions.
+   secrets. The workflow uses the key to upload and attach builds to App Store draft versions.
    [App Store Connect API keys](https://developer.apple.com/documentation/appstoreconnectapi/creating-api-keys-for-app-store-connect-api).
-4. In your app, open **TestFlight → Internal Testing → +** and create the
-   intended groups. Leave **Enable automatic distribution** off and set
-   `IOS_TESTFLIGHT_GROUPS` to their exact names. Invite eligible App Store
-   Connect users to each group. These groups receive the prerelease builds
-   selected by CI. Use the same setting for other groups that should only
-   receive selected builds. Attendees without App Store Connect access need
-   an external TestFlight group and Apple's beta review process.
-   [Add internal testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) ·
-   [Invite external testers](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers/).
-5. For App Review, complete **App Information**, **App Privacy**, pricing and
+4. For App Review, complete **App Information**, **App Privacy**, pricing and
    availability, and the app version's description, screenshots, support URL,
    privacy policy URL and App Review contact details. Complete the age rating
    and any export compliance questions. If distributing in the EU, declare
@@ -143,13 +133,13 @@ expire or are replaced.
    [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756).
 3. If Play Console has yet to accept a bundle for this app, use [Actions → Mobile store release](https://github.com/Not-A-Hero-DK/KP-SK-app/actions/workflows/mobile-release.yml)
    and choose **Run workflow → main**. Download `android-store-bundle` from
-   the run and extract `app-release.aab`. This manual workflow reserves build
-   number 1 for the first upload, including after the beta version bump. In **Internal testing → Create new
+   the run and extract `app-release.aab`. The manual workflow uses the current
+   build number in `pubspec.yaml`; it must not have been uploaded already. In **Internal testing → Create new
    release**, set up Play App Signing and upload the AAB. Finish the first
    internal release from Play Console. Google reviews an app's first internal
    rollout. To defer that review, save the release as a draft and wait to
-   publish your first GitHub prerelease until the manual internal release is
-   available. Use a higher build number for the GitHub prerelease. This manual
+   publish your first GitHub Release until the initial manual upload is
+   available. Use a higher build number for the GitHub release. This manual
    upload establishes the package before fastlane uses the Publishing API.
    [Prepare a Play release](https://support.google.com/googleplay/android-developer/answer/9859348) ·
    [Review and publishing for internal tests](https://support.google.com/googleplay/android-developer/answer/9859654) ·
@@ -177,25 +167,22 @@ expire or are replaced.
 
 1. Merge the `pubspec.yaml` version bump into `main`. Confirm Flutter checks
    and native previews are green. Create a GitHub Release using the matching
-   tag at that commit. For a beta tag, tick **Set as a pre-release**. Publish
-   the GitHub Release to trigger the workflow.
-2. For a prerelease, verify the build number in **Play Console → Internal
-   testing** and install it with a tester account using the opt-in link. If
-   iOS distribution is enabled, also verify the build in each configured
-   **TestFlight → Internal Testing** group. Complete any first-build review
-   or export compliance prompts in the stores.
-3. For a stable release, verify both staged build numbers. The workflow waits
+   tag at that commit, for example `v1.0.0`. Leave **Set as a pre-release**
+   unticked. Check that the Play service account has production permission
+   and that unrelated changes are not pending, then publish the release.
+2. If iOS is enabled, verify the staged build number. The workflow waits
    for iOS processing, attaches the build to the editable App Store version,
    and selects manual publication after approval. In **App Store Connect →
    Apps → KP / SK → iOS version**, verify the build, fill in the final review
    details, then click **Add for Review → Submit for Review**.
    [Submit to Apple App Review](https://developer.apple.com/help/app-store-connect/manage-submissions-to-app-review/submit-an-app) ·
    [Apple release options](https://developer.apple.com/help/app-store-connect/manage-your-apps-availability/select-an-app-store-version-release-option).
-4. In **Play Console → Production**, open the draft, add release notes and
-   confirm the release. In **Publishing overview**, use **Send for review**
-   when shown. Check the final confirmation for publication timing. Google
-   restricts managed publishing for first-time publication, so check the
-   account's Publishing overview before submitting.
+3. In **Play Console → Production**, confirm the exact build and release
+   notes. When configured to stage a draft, open the draft and use
+   **Send for review** in Publishing overview. With automatic submission
+   enabled, check the review state there instead. A successful upload is
+   not proof that the app is live. Check the listing prerequisites and
+   Publishing overview before publishing the GitHub release.
    [Play release steps](https://support.google.com/googleplay/android-developer/answer/9859348) ·
    [Play review and publication controls](https://support.google.com/googleplay/android-developer/answer/9859654).
 
@@ -207,9 +194,8 @@ notes match the actual features and programme in the submitted binary.
 
 Check both consoles before retrying. If the store did not accept the binary,
 fix the issue and rerun the failed job within the signed artifacts' 14-day
-retention window. If Apple accepted the IPA and processing or assignment
-timed out, wait for processing and assign the build to the TestFlight
-group or select it on the App Store version in App Store Connect. If Play
+retention window. If Apple accepted the IPA but processing timed out, wait for processing
+and select the build on the App Store version in App Store Connect. If Play
 accepted the bundle, select it from the artifact library in Play Console.
 Use a new build number and GitHub Release for changes to the binary.
 Run releases in ascending build-number order.

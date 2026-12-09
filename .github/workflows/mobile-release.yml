@@ -4,16 +4,13 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      rebuild-beta-tag:
-        description: Rebuild the matching pubspec beta from main as a signed AAB. Does not publish.
-        type: string
-        required: false
   pull_request:
     paths:
       - .github/workflows/mobile-release.yml
       - .github/actions/setup-fastlane/**
       - android/app/build.gradle.kts
+      - ios/Runner/Info.plist
+      - pubspec.yaml
       - fastlane/**
       - tool/release/**
 
@@ -43,6 +40,7 @@ jobs:
             bash -n "$script"
           done
           ruby -c fastlane/Fastfile
+          ruby tool/release/test_fastlane.rb
       - uses: ./.github/actions/setup-fastlane
       - run: fastlane lanes
 
@@ -73,14 +71,9 @@ jobs:
         env:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           PRERELEASE: ${{ github.event.release.prerelease }}
-          REBUILD_BETA_TAG: ${{ inputs.rebuild-beta-tag }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            if [[ -n "$REBUILD_BETA_TAG" ]]; then
-              python3 tool/release/version.py --tag "$REBUILD_BETA_TAG" --prerelease true
-            else
-              python3 tool/release/version.py --build-only
-            fi
+            python3 tool/release/version.py --build-only
           else
             python3 tool/release/version.py --tag "$RELEASE_TAG" --prerelease "$PRERELEASE"
           fi
@@ -128,7 +121,7 @@ jobs:
         env:
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
         run: |
-          printf 'Download **android-store-bundle** and upload build **%s** through Play Console → the intended testing track.\n' \
+          printf 'Download **android-store-bundle** and upload build **%s** through Play Console → Production only when ready.\n' \
             "$RELEASE_BUILD" >> "$GITHUB_STEP_SUMMARY"
 
   build-ios:
@@ -166,8 +159,8 @@ jobs:
           retention-days: 14
 
   publish-android:
-    name: ${{ needs.prepare.outputs.channel == 'beta' && 'Distribute to Play Open Testing' || 'Stage Google Play production draft' }}
-    if: github.event_name == 'release'
+    name: Send build to Google Play production
+    if: github.event_name == 'release' && needs.prepare.outputs.channel == 'production'
     needs: [prepare, build-android]
     runs-on: ubuntu-24.04
     environment: google-play
@@ -185,14 +178,15 @@ jobs:
         env:
           PLAY_PACKAGE_NAME: ${{ vars.PLAY_PACKAGE_NAME }}
           PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PLAY_PRODUCTION_SUBMIT_FOR_REVIEW: ${{ vars.PLAY_PRODUCTION_SUBMIT_FOR_REVIEW }}
           RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
           RELEASE_AAB: ${{ github.workspace }}/store-artifacts/app-release.aab
         run: fastlane android publish
 
   publish-ios:
-    name: ${{ needs.prepare.outputs.channel == 'beta' && 'Upload to TestFlight' || 'Stage App Store build' }}
-    if: github.event_name == 'release'
+    name: Stage App Store production build
+    if: github.event_name == 'release' && needs.prepare.outputs.channel == 'production' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
     needs: [prepare, build-ios]
     runs-on: macos-26
     environment: app-store
@@ -212,7 +206,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8_B64: ${{ secrets.ASC_KEY_P8_B64 }}
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
-          IOS_TESTFLIGHT_GROUPS: ${{ vars.IOS_TESTFLIGHT_GROUPS }}
           RELEASE_CHANNEL: ${{ needs.prepare.outputs.channel }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}

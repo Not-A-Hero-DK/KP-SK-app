@@ -46,9 +46,8 @@ The PR workflow runs formatting, strict analysis, tests with coverage, and indep
 | Trigger | Work performed | Result |
 | --- | --- | --- |
 | Pull request or push to main | Locked dependency restore, localisation generation, formatting, analysis, tests, and independent Android and iOS simulator builds. | Coverage, translation report, and preview artifacts. |
-| Manual workflow run from main | Sign Android build 1 for initial Play Console setup. | Downloadable Android App Bundle. |
-| Published GitHub prerelease | Check tag and version, re-run Flutter checks, and build for the enabled stores. | Play Internal Testing and configured TestFlight groups when enabled. |
-| Published stable GitHub Release | Verify the tag, sign and upload for the enabled stores. | Production drafts ready for review in the store consoles. |
+| Manual workflow run from main | Sign the current Android build without publishing. | Downloadable Android App Bundle. |
+| Published stable GitHub Release | Verify the tag, sign and upload for the enabled stores. Prereleases are rejected. | Play production review by default; App Store production draft when enabled. |
 | Approved content publication | Validate IDs, times, references, book anchors, assets, translation placeholders, and schema compatibility; upload immutable objects, then promote manifest. | Remote content release without an app binary release; previous manifest available for rollback. |
 
 Baseline Flutter checks will include `dart format --output=none --set-exit-if-changed .`, `flutter analyze`, and `flutter test --coverage`; add applicable generator/localisation and backend checks when tooling is selected. Choose useful coverage goals for sync/identity/book/calendar logic rather than a project-wide percentage that encourages trivial tests.

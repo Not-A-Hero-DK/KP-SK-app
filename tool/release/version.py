@@ -10,23 +10,20 @@ SEMVER = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 
 def release_info(pubspec, tag, prerelease):
     versions = re.findall(r"^version:\s*([^\s#]+)[ \t]*(?:#.*)?$", pubspec, re.M)
-    pattern = rf"({SEMVER})(-beta\.[1-9][0-9]*)?\+([1-9][0-9]*)"
+    pattern = rf"({SEMVER})\+([1-9][0-9]*)"
     match = re.fullmatch(pattern, versions[0]) if len(versions) == 1 else None
     if match is None:
-        raise ValueError("Use a pubspec version like 1.2.3+45 or 1.2.3-beta.1+45.")
+        raise ValueError("Use a stable pubspec version like 1.0.0+6.")
 
-    version, beta, build = match.groups()
-    expected_tag = f"v{version}{beta or ''}"
+    version, build = match.groups()
+    expected_tag = f"v{version}"
     if tag is not None and tag != expected_tag:
         raise ValueError(f"The release tag must match {expected_tag}.")
-    if tag is not None and prerelease != bool(beta):
-        raise ValueError("Set the GitHub prerelease flag only for a -beta.N tag.")
+    if tag is not None and prerelease:
+        raise ValueError("Store releases are production-only; clear the GitHub prerelease flag.")
     if int(build) > 2_100_000_000:
         raise ValueError("The build number exceeds Google Play's version code limit.")
-    if tag is None:
-        # Reserve the first build number for the manual Play Console upload.
-        return {"version": version, "build": "1", "channel": "build-only"}
-    channel = "beta" if beta else "production"
+    channel = "build-only" if tag is None else "production"
     return {"version": version, "build": build, "channel": channel}
 
 
