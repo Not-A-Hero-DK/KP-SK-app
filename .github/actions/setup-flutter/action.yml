@@ -8,12 +8,12 @@ runs:
   using: composite
   steps:
     - name: Cache pinned Flutter SDK
-      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache@v6
       with:
         path: ~/flutter-sdk-ci/flutter-3.50.1
         key: flutter-${{ runner.os }}-${{ runner.arch }}-ae9b586f34a8443573f82ef57c3bf914a908cbf7
     - name: Cache hosted Dart packages
-      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache@v6
       with:
         path: |
           ~/.pub-cache/hosted
@@ -22,7 +22,7 @@ runs:
         restore-keys: pub-hosted-${{ runner.os }}-${{ runner.arch }}-
     - name: Cache Android dependency downloads
       if: inputs.platform == 'android'
-      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      uses: actions/cache@v6
       with:
         path: |
           ~/.gradle/wrapper/dists

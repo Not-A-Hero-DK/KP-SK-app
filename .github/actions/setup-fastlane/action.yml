@@ -3,7 +3,7 @@ description: Install the store deployment tool.
 runs:
   using: composite
   steps:
-    - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # v1.335.0
+    - uses: ruby/setup-ruby@v1
       with:
         ruby-version: '3.3.13'
     - shell: bash
