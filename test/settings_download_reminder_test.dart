@@ -28,6 +28,15 @@ void main() {
       matching: find.byKey(const Key('test-programme-reminder')),
     );
     final enable = find.text('Allow notifications');
+    final offline = find.text('Offline downloads');
+    double position() => tester.state<ScrollableState>(scroll).position.pixels;
+    await tester.dragUntilVisible(
+      offline.hitTestable(),
+      scroll,
+      const Offset(0, -180),
+    );
+    await tester.pumpAndSettle();
+    final offlineOffset = position();
     await tester.dragUntilVisible(
       enable.hitTestable(),
       scroll,
@@ -45,10 +54,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(
-      tester.getTopLeft(testing).dy,
-      greaterThan(tester.getBottomLeft(find.text('Offline downloads')).dy),
-    );
+    expect(position(), greaterThan(offlineOffset));
     expect(tester.widget<OutlinedButton>(row).onPressed, isNull);
     expect(driver.requests, 0);
     expect(driver.tests, isEmpty);
@@ -75,6 +81,11 @@ void main() {
     expect(prefs.value.reminderLeadMinutes, 15);
     expect(driver.requests, 1);
 
+    // Let the test-reminder confirmation leave the viewport before opening
+    // another action in the bottom card, as on a narrow phone.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
     // Per-channel blocking must be reported after returning to the app.
     driver.channel = false;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -89,12 +100,10 @@ void main() {
       of: testing,
       matching: find.text('Open notification settings'),
     );
-    await tester.dragUntilVisible(
-      system.hitTestable(),
-      scroll,
-      const Offset(0, 100),
-    );
+    expect(system, findsOneWidget);
+    await Scrollable.ensureVisible(tester.element(system), alignment: .45);
     await tester.pumpAndSettle();
+    expect(system.hitTestable(), findsOneWidget);
     await tester.tap(system.hitTestable());
     await tester.pumpAndSettle();
     expect(driver.openedSettings, [true]);

@@ -15,6 +15,7 @@ import '../backend/api_models.dart';
 import '../calendar/calendar_event.dart';
 import '../calendar/calendar_export.dart';
 import 'programme.dart';
+import 'programme_session_status.dart';
 
 class ProgrammeScreen extends StatefulWidget {
   const ProgrammeScreen({
@@ -159,15 +160,23 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.controller.addListener(_scheduleClockTick);
     _scheduleClockTick();
   }
 
   @override
   void didUpdateWidget(covariant ProgrammeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.active != oldWidget.active ||
+    final controllerChanged = widget.controller != oldWidget.controller;
+    if (controllerChanged) {
+      oldWidget.controller.removeListener(_scheduleClockTick);
+      widget.controller.addListener(_scheduleClockTick);
+    }
+    if (controllerChanged ||
+        widget.active != oldWidget.active ||
         widget.edition != oldWidget.edition ||
-        widget.savedOnly != oldWidget.savedOnly) {
+        widget.savedOnly != oldWidget.savedOnly ||
+        widget.now != oldWidget.now) {
       _scheduleClockTick();
     }
   }
@@ -184,12 +193,35 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
 
   void _scheduleClockTick() {
     _clockTimer?.cancel();
-    if (!widget.active || widget.savedOnly || _suspended) return;
+    if (!widget.active || _suspended) return;
     final now = widget.now();
-    if (!widget.edition.isDuringConference(now)) return;
-    const minute = Duration.microsecondsPerMinute;
-    final wait = minute - now.microsecondsSinceEpoch % minute;
-    _clockTimer = Timer(Duration(microseconds: wait), () {
+    final controller = widget.controller;
+    final activities = widget.savedOnly
+        ? controller.activities.where(controller.isSaved)
+        : controller.activities;
+    final change = controller.schedulePublished == false
+        ? null
+        : nextProgrammeStatusBoundary(
+            activities.expand((activity) => activity.sessions),
+            now,
+          );
+    var wait = change?.difference(now);
+
+    // Keep the existing live, current-hour indicator up to date. Session
+    // transitions can also occur between minute ticks and in My Schedule.
+    if (!widget.savedOnly && widget.edition.isDuringConference(now)) {
+      const minute = Duration.microsecondsPerMinute;
+      final tick = Duration(
+        microseconds: minute - now.microsecondsSinceEpoch % minute,
+      );
+      if (wait == null || tick < wait) wait = tick;
+    }
+    if (wait == null) return;
+
+    // Avoid exceeding browsers' timer range for far-future events.
+    const recheck = Duration(hours: 12);
+    _clockTimer = Timer(wait > recheck ? recheck : wait, () {
+      if (!mounted) return;
       setState(() {});
       _scheduleClockTick();
     });
@@ -209,6 +241,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
   @override
   void dispose() {
     _clockTimer?.cancel();
+    widget.controller.removeListener(_scheduleClockTick);
     WidgetsBinding.instance.removeObserver(this);
     _search.dispose();
     super.dispose();
@@ -370,6 +403,11 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           edition: widget.edition,
           controller: controller,
           session: session,
+          status: controller.schedulePublished == false
+              ? ProgrammeSessionStatus.unknown
+              : session == null
+              ? programmeActivityStatus(activity.sessions, now)
+              : programmeSessionStatus(session, now),
           visibleSessionCount: sessionRow
               ? 1
               : visibleSessions[activity]?.length ?? 0,
@@ -404,6 +442,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
             ],
             edition: widget.edition,
             controller: controller,
+            now: now,
           ),
         );
       }
@@ -511,8 +550,8 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
 
       if (anchoredTimeline) {
         bool finished(_TimetableSlot slot) =>
-            slot.session.end.isAfter(slot.session.start) &&
-            !slot.session.end.isAfter(now);
+            programmeSessionStatus(slot.session, now) ==
+            ProgrammeSessionStatus.ended;
         appendSections(slots.where(finished), pastRows);
         appendSections(
           slots.where((slot) => !finished(slot)),
@@ -2153,12 +2192,14 @@ class _RoomTimetable extends StatelessWidget {
     required this.programmeDate,
     required this.edition,
     required this.controller,
+    required this.now,
   });
 
   final List<_TimetableSlot> sessions;
   final DateTime programmeDate;
   final ConferenceEdition edition;
   final ProgrammeController controller;
+  final DateTime now;
 
   @override
   Widget build(BuildContext context) {
@@ -2203,6 +2244,7 @@ class _RoomTimetable extends StatelessWidget {
             edition: edition,
             controller: controller,
             day: day,
+            now: now,
             availableWidth: width,
             dateHeading: title,
             dateHeight: dateHeight,
@@ -2229,6 +2271,7 @@ class _RoomTimetable extends StatelessWidget {
                         edition: edition,
                         controller: controller,
                         day: day,
+                        status: programmeSessionStatus(slot.session, now),
                         showRoom: true,
                       ),
                 ],
@@ -2290,6 +2333,7 @@ class _TimetableGrid extends StatefulWidget {
     required this.edition,
     required this.controller,
     required this.day,
+    required this.now,
     required this.availableWidth,
     required this.dateHeading,
     required this.dateHeight,
@@ -2300,6 +2344,7 @@ class _TimetableGrid extends StatefulWidget {
   final ConferenceEdition edition;
   final ProgrammeController controller;
   final String day;
+  final DateTime now;
   final double availableWidth;
   final Widget dateHeading;
   final double dateHeight;
@@ -2619,6 +2664,7 @@ class _TimetableGridState extends State<_TimetableGrid> {
               edition: widget.edition,
               controller: widget.controller,
               day: widget.day,
+              status: programmeSessionStatus(entry.slot.session, widget.now),
               positioned: true,
             ),
           ),
@@ -2662,6 +2708,7 @@ class _TimetableActivity extends StatelessWidget {
     required this.edition,
     required this.controller,
     required this.day,
+    required this.status,
     this.showRoom = false,
     this.positioned = false,
   });
@@ -2670,6 +2717,7 @@ class _TimetableActivity extends StatelessWidget {
   final ConferenceEdition edition;
   final ProgrammeController controller;
   final String day;
+  final ProgrammeSessionStatus status;
   final bool showRoom;
   final bool positioned;
 
@@ -2679,12 +2727,17 @@ class _TimetableActivity extends StatelessWidget {
     final theme = Theme.of(context);
     final colours = theme.colorScheme;
     final saved = controller.isSaved(slot.activity);
-    final fill = _programmeRowFill(theme, slot.activity);
+    final ended = status == ProgrammeSessionStatus.ended;
+    final fill = ended
+        ? colours.surfaceContainerLow
+        : _programmeRowFill(theme, slot.activity);
     final colourBlind =
         theme.extension<ConferenceAppearance>()?.colourBlind ?? false;
-    final ink = fill != null && !colourBlind
+    final ink = fill != null && !ended && !colourBlind
         ? edition.brand.navy
         : colours.onSurface;
+    final statusLabel = _programmeStatusLabel(strings, status);
+    final statusIcon = _programmeStatusIcon(status);
     final time = slot.session.end.isAfter(slot.session.start)
         ? _programmeTimeRange(slot.session, edition, strings.localeName)
         : DateFormat.Hm(strings.localeName)
@@ -2717,6 +2770,7 @@ class _TimetableActivity extends StatelessWidget {
             location,
             if (format.isNotEmpty) format,
             if (area.isNotEmpty) area,
+            ?statusLabel,
           ].join(', '),
           onTap: open,
           excludeSemantics: true,
@@ -2736,6 +2790,19 @@ class _TimetableActivity extends StatelessWidget {
                       final verticalPadding = size.maxHeight >= 52 * textScale
                           ? 2.0
                           : 0.0;
+                      final hasTimeRow = size.maxHeight >= 32 * textScale;
+                      final iconFits =
+                          statusIcon != null && size.maxWidth >= 28;
+                      final labelFits =
+                          iconFits &&
+                          size.maxWidth >=
+                              185 * textScale + (showStar ? 19 : 0);
+
+                      Widget compactCue() => Tooltip(
+                        message: statusLabel!,
+                        child: Icon(statusIcon, size: 12, color: ink),
+                      );
+
                       return Stack(
                         fit: StackFit.expand,
                         children: [
@@ -2747,29 +2814,61 @@ class _TimetableActivity extends StatelessWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  slot.activity.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    color: ink,
-                                    height: 1.15,
-                                  ),
+                                Row(
+                                  children: [
+                                    if (iconFits && !hasTimeRow) ...[
+                                      compactCue(),
+                                      const SizedBox(width: 3),
+                                    ],
+                                    Expanded(
+                                      child: Text(
+                                        slot.activity.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: ink,
+                                              height: 1.15,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                if (size.maxHeight >= 32 * textScale)
+                                if (hasTimeRow)
                                   Padding(
                                     padding: EdgeInsetsDirectional.only(
                                       end: showStar ? 19 : 0,
                                     ),
-                                    child: Text(
-                                      time,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: _programmeMono(theme).copyWith(
-                                        color: ink,
-                                        fontSize: 12,
-                                        height: 1.15,
-                                      ),
+                                    child: Row(
+                                      children: [
+                                        if (iconFits) ...[
+                                          compactCue(),
+                                          const SizedBox(width: 3),
+                                        ],
+                                        Expanded(
+                                          child: Text(
+                                            time,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: _programmeMono(theme)
+                                                .copyWith(
+                                                  color: ink,
+                                                  fontSize: 12,
+                                                  height: 1.15,
+                                                ),
+                                          ),
+                                        ),
+                                        if (labelFits)
+                                          Text(
+                                            statusLabel!,
+                                            maxLines: 1,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color: ink,
+                                                  height: 1.15,
+                                                ),
+                                          ),
+                                      ],
                                     ),
                                   ),
                                 if (format.isNotEmpty &&
@@ -2818,6 +2917,12 @@ class _TimetableActivity extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 4),
+                            if (statusIcon != null)
+                              _ProgrammeStatusCue(
+                                icon: statusIcon,
+                                label: statusLabel!,
+                                ink: ink,
+                              ),
                             Padding(
                               padding: EdgeInsetsDirectional.only(
                                 end: saved ? 19 : 0,
@@ -3271,6 +3376,7 @@ class ProgrammeActivityRow extends StatelessWidget {
     this.showEndTime = false,
     this.chronological = false,
     this.roomGrouped = false,
+    this.status = ProgrammeSessionStatus.unknown,
     this.elapsedFraction,
     this.contentPadding = EdgeInsets.zero,
   });
@@ -3284,6 +3390,7 @@ class ProgrammeActivityRow extends StatelessWidget {
   final bool showEndTime;
   final bool chronological;
   final bool roomGrouped;
+  final ProgrammeSessionStatus status;
   bool get usesAreaColourRow => chronological || roomGrouped;
   final double? elapsedFraction;
   final EdgeInsetsGeometry contentPadding;
@@ -3323,12 +3430,15 @@ class ProgrammeActivityRow extends StatelessWidget {
         : showEndTime
         ? clock.format(edition.eventTime(current.end))
         : null;
-    final rowFill = usesAreaColourRow
+    final ended = status == ProgrammeSessionStatus.ended;
+    final rowFill = ended
+        ? scheme.surfaceContainerLow
+        : usesAreaColourRow
         ? _programmeRowFill(theme, activity)
         : null;
     final rowInk = rowFill == null
         ? null
-        : (colourBlind ? scheme.onSurface : edition.brand.navy);
+        : (ended || colourBlind ? scheme.onSurface : edition.brand.navy);
     final elapsed = elapsedFraction?.clamp(0.0, 1.0).toDouble();
     final progressLabel = elapsed == null
         ? null
@@ -3398,6 +3508,7 @@ class ProgrammeActivityRow extends StatelessWidget {
                               formatBadge: formatBadge,
                               showBadgeText: showBadgeText,
                               metadata: metadata,
+                              status: status,
                               conflictLabel: showConflict
                                   ? strings.overlap
                                   : null,
@@ -3473,6 +3584,16 @@ class ProgrammeActivityRow extends StatelessWidget {
                                               : TextOverflow.ellipsis,
                                           style: theme.textTheme.titleSmall,
                                         ),
+                                        if (_programmeStatusIcon(status)
+                                            case final icon?)
+                                          _ProgrammeStatusCue(
+                                            icon: icon,
+                                            label: _programmeStatusLabel(
+                                              strings,
+                                              status,
+                                            )!,
+                                            ink: rowInk ?? scheme.onSurface,
+                                          ),
                                         if (colourBlind || area.isEmpty) ...[
                                           if (metadata.isNotEmpty) metadataText,
                                         ] else
@@ -3574,6 +3695,7 @@ class ProgrammeActivityRow extends StatelessWidget {
         child: row,
       );
     }
+    if (rowFill != null) return Material(color: rowFill, child: row);
     if (elapsed == null || elapsed == 0) return row;
     return Stack(
       children: [
@@ -3622,6 +3744,7 @@ class _ChronologicalActivityContent extends StatelessWidget {
     required this.formatBadge,
     required this.showBadgeText,
     required this.metadata,
+    required this.status,
     required this.conflictLabel,
     this.roomForSemantics,
     required this.start,
@@ -3638,6 +3761,7 @@ class _ChronologicalActivityContent extends StatelessWidget {
   final Widget formatBadge;
   final bool showBadgeText;
   final String metadata;
+  final ProgrammeSessionStatus status;
   final String? conflictLabel;
   final String? roomForSemantics;
   final String? start;
@@ -3654,6 +3778,23 @@ class _ChronologicalActivityContent extends StatelessWidget {
     final titleStyle = theme.textTheme.titleSmall?.copyWith(color: ink);
     final detailStyle = theme.textTheme.bodySmall?.copyWith(color: secondary);
     final timeStyle = _programmeMono(theme).copyWith(color: ink, height: 1.15);
+    final statusLabel = _programmeStatusLabel(
+      AppLocalizations.of(context)!,
+      status,
+    );
+    final statusIcon = _programmeStatusIcon(status);
+    final semantics = [
+      ?roomForSemantics,
+      if (!showArea && area.isNotEmpty) area,
+      if (statusIcon == null) ?statusLabel,
+    ].join(', ');
+    final cue = statusIcon == null
+        ? null
+        : _ProgrammeStatusCue(
+            icon: statusIcon,
+            label: statusLabel!,
+            ink: ink ?? scheme.onSurface,
+          );
 
     Widget timeCell(String? value, TextStyle style) => SizedBox(
       width: timeWidth,
@@ -3663,12 +3804,7 @@ class _ChronologicalActivityContent extends StatelessWidget {
     );
 
     return Semantics(
-      label: roomForSemantics == null
-          ? (!showArea && area.isNotEmpty ? area : null)
-          : [
-              roomForSemantics!,
-              if (!showArea && area.isNotEmpty) area,
-            ].join(', '),
+      label: semantics.isEmpty ? null : semantics,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final badgeWidth = ((constraints.maxWidth - timeWidth) * .63)
@@ -3676,6 +3812,8 @@ class _ChronologicalActivityContent extends StatelessWidget {
               .toDouble();
           final stackFormat =
               showBadgeText && (largeText || constraints.maxWidth < 250);
+          final placeStatusInline =
+              cue != null && !largeText && constraints.maxWidth >= 230;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -3693,8 +3831,14 @@ class _ChronologicalActivityContent extends StatelessWidget {
                       style: titleStyle,
                     ),
                   ),
+                  if (placeStatusInline) ...[const SizedBox(width: 6), cue],
                 ],
               ),
+              if (cue != null && !placeStatusInline)
+                Padding(
+                  padding: EdgeInsetsDirectional.only(start: timeWidth),
+                  child: cue,
+                ),
               if (end != null || metadata.isNotEmpty || format.isNotEmpty)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -3748,6 +3892,48 @@ class _ChronologicalActivityContent extends StatelessWidget {
       ),
     );
   }
+}
+
+String? _programmeStatusLabel(
+  AppLocalizations strings,
+  ProgrammeSessionStatus status,
+) => switch (status) {
+  ProgrammeSessionStatus.upcoming => strings.programmeStatusUpcoming,
+  ProgrammeSessionStatus.inProgress => strings.programmeStatusInProgress,
+  ProgrammeSessionStatus.ended => strings.programmeStatusEnded,
+  ProgrammeSessionStatus.unknown => null,
+};
+
+IconData? _programmeStatusIcon(ProgrammeSessionStatus status) =>
+    switch (status) {
+      ProgrammeSessionStatus.inProgress => Icons.play_circle_outline,
+      ProgrammeSessionStatus.ended => Icons.check_circle_outline,
+      _ => null,
+    };
+
+class _ProgrammeStatusCue extends StatelessWidget {
+  const _ProgrammeStatusCue({
+    required this.icon,
+    required this.label,
+    required this.ink,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    crossAxisAlignment: WrapCrossAlignment.center,
+    spacing: 4,
+    children: [
+      ExcludeSemantics(child: Icon(icon, size: 13, color: ink)),
+      Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: ink),
+      ),
+    ],
+  );
 }
 
 class EventBadge extends StatelessWidget {

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
+import 'book_catalog_screen.dart';
 import 'book_download_policy.dart';
 import 'book_reading_store.dart';
 import 'book_updates.dart';
@@ -205,6 +206,23 @@ class _BookScreenState extends State<BookScreen> {
                     ? _unpublished(context, strings)
                     : _libraryCard(context, edition);
               },
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.library_books_outlined),
+                label: Text(strings.bookArchiveTitle),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (context) => const BookCatalogScreen(),
+                  ),
+                ),
+              ),
             ),
           ),
         ),

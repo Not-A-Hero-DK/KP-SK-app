@@ -405,6 +405,7 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    const AppFeedbackEntry(),
                     Text(s.guideFeedbackIntro),
                     const SizedBox(height: 12),
                     FilledButton.icon(

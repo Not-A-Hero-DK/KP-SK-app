@@ -1012,21 +1012,19 @@ class _SettingsControlRow extends StatelessWidget {
     required this.description,
     required this.control,
     this.dropdown = false,
-    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   });
 
   final String title;
   final String description;
   final Widget control;
   final bool dropdown;
-  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final heading = Text(title, style: theme.textTheme.titleMedium);
     return Padding(
-      padding: padding,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final scaled = MediaQuery.textScalerOf(context).scale(14);

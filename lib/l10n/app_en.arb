@@ -724,5 +724,34 @@
   },
   "settingsNotificationTesting": "Notification Testing",
   "kpRequestTimedOut": "The request took too long. Try again.",
-  "kpSavedAccountShown": "Showing the last account details loaded."
+  "kpSavedAccountShown": "Showing the last account details loaded.",
+  "bookArchiveTitle": "Book archive",
+  "bookArchiveIntro": "Browse earlier editions. Source links open in your browser; the archive does not save books to your device.",
+  "bookArchiveRefresh": "Refresh archive",
+  "bookArchiveRefreshFailed": "Could not update the archive. Showing the saved list when available.",
+  "bookArchiveEmpty": "No books to show.",
+  "bookArchiveSource": "External source",
+  "bookArchiveUnavailable": "No digital edition",
+  "bookArchiveForthcoming": "Forthcoming",
+  "bookArchiveOpenSource": "Open source for {title}",
+  "@bookArchiveOpenSource": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "appFeedbackFormTitle": "Write feedback in the app",
+  "appFeedbackFormIntro": "No sign-in or email address is needed. Please leave out names and contact details.",
+  "appFeedbackMessage": "Your feedback",
+  "appFeedbackIncludeDetails": "Include app details",
+  "appFeedbackDetailsExplanation": "If selected, the platform, app version and build shown below are sent with your message.",
+  "appFeedbackSubmit": "Send feedback",
+  "appFeedbackValidation": "Write between 1 and 2,000 characters.",
+  "appFeedbackReceived": "Thanks for your feedback. It was received.",
+  "appFeedbackNotConfirmed": "We couldn't confirm delivery. Your message is still here if you'd like to try again.",
+  "appFeedbackRateLimited": "Too many submissions. Wait a little before trying again.",
+  "programmeStatusUpcoming": "Upcoming",
+  "programmeStatusInProgress": "In progress",
+  "programmeStatusEnded": "Ended"
 }

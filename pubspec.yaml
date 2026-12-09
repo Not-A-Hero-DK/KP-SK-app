@@ -42,6 +42,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/venue/
+    - assets/book_catalog.json
     - assets/programme/
     - assets/contact_brands/
     - assets/brand/kp27-space.png

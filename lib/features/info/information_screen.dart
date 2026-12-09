@@ -10,6 +10,7 @@ import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../app/guide_header_style.dart';
 import '../../l10n/generated/app_localizations.dart';
+import '../feedback/app_feedback_form.dart';
 import '../notifications/push_notifications.dart';
 import '../venue/venue_maps_screen.dart';
 import '../venue/venue_wifi.dart';
