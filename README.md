@@ -116,10 +116,10 @@ flutter analyze --no-pub --fatal-warnings --fatal-infos
 flutter test --no-pub --coverage
 ```
 
-The **Flutter checks** workflow runs on pull requests, pushes to `main`, and
-manual runs. The checks, Android build, and iOS build report independently.
-Successful runs provide an Android debug APK, an iOS simulator app, test
-coverage, and the untranslated-message report in the Actions run's artifacts.
+The **Flutter checks** workflow runs on pull requests and pushes to `main`.
+It runs Dart checks and the web preview. The separate **Mobile previews**
+workflow automatically builds Android and iOS artifacts on app-related changes.
+The macOS runner queue does not affect the Flutter checks workflow.
 
 Run these commands locally after restoring dependencies to reproduce the builds.
 

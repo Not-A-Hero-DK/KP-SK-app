@@ -35,6 +35,15 @@ end
 platform :android do
   lane :publish do
     beta = beta_release?
+    build = ENV.fetch("RELEASE_BUILD")
+    UI.user_error!("Expected a numeric Android build number.") unless build.match?(/\A[1-9]\d*\z/)
+    metadata = File.expand_path("metadata/android", __dir__)
+    languages = %w[en-GB da-DK fi-FI no-NO sv-SE]
+    notes = languages.map { |language| File.join(metadata, language, "changelogs", "#{build}.txt") }
+    has_notes = notes.any? { |path| File.exist?(path) }
+    if has_notes && notes.any? { |path| !File.file?(path) || File.read(path, encoding: "UTF-8").strip.empty? }
+      UI.user_error!("If supplying Play release notes, include all five languages for build #{build}.")
+    end
     upload_to_play_store(
       package_name: ENV.fetch("PLAY_PACKAGE_NAME"),
       json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON"),
@@ -45,7 +54,8 @@ platform :android do
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true,
-      skip_upload_changelogs: true,
+      metadata_path: has_notes ? metadata : nil,
+      skip_upload_changelogs: !has_notes,
       changes_not_sent_for_review: !beta,
       rescue_changes_not_sent_for_review: false
     )

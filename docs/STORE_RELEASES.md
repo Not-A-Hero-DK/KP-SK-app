@@ -9,13 +9,24 @@ below. Enable iOS distribution once App Store Connect and iOS signing are ready.
 | GitHub action | `pubspec.yaml` | Tag | Result |
 | --- | --- | --- | --- |
 | Run workflow from `main` | `0.1.0+1` or `0.1.0-beta.1+2` | | Signed Android App Bundle with build number 1 for the first Play Console upload |
-| Publish a prerelease | `0.1.0-beta.1+2` | `v0.1.0-beta.1` | Google Play Internal Testing and the configured TestFlight groups if iOS distribution is enabled |
+| Publish a prerelease | `0.1.0-beta.1+2` | `v0.1.0-beta.1` | Google Play Open Testing and the configured TestFlight groups if iOS distribution is enabled |
 | Publish a stable release | `0.1.0+3` | `v0.1.0` | Google Play production draft and, if enabled, an Apple App Store version with the build selected |
 
 The stores get the numeric marketing version and build number, for example
 `0.1.0 (2)`. Increase the build number across every store upload, including
 the first manual upload. Use a new stable marketing version for each App
 Store release. A GitHub draft is inert until it is published.
+
+For Play release notes, include one UTF-8 file per store locale at
+`fastlane/metadata/android/<locale>/changelogs/<build>.txt` in the release commit.
+Use en-GB, da-DK, fi-FI, no-NO and sv-SE. CI uploads these with the bundle
+without changing the listing or screenshots. It rejects a partial set and
+skips notes when no files are supplied. App Store Connect and Google Play still
+apply their own review and account requirements.
+
+The optional `rebuild-beta-tag` workflow input is an artifact-only recovery
+build. It does not publish to any store. For future releases, use a published
+GitHub prerelease to trigger automatic Open Testing distribution.
 
 ## Publisher and app identity
 

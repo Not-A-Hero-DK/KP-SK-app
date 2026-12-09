@@ -1,0 +1,80 @@
+name: Mobile previews
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.*'
+      - 'l10n.yaml'
+      - '.github/actions/setup-flutter/**'
+      - '.github/workflows/mobile-previews.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'ios/**'
+      - 'lib/**'
+      - 'assets/**'
+      - 'pubspec.*'
+      - 'l10n.yaml'
+      - '.github/actions/setup-flutter/**'
+      - '.github/workflows/mobile-previews.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-previews-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            name: Build Android debug APK
+            runner: ubuntu-24.04
+          - platform: ios
+            name: Build iOS simulator app
+            runner: macos-26
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-flutter
+        with:
+          platform: ${{ matrix.platform }}
+      - name: Build Android APK
+        if: matrix.platform == 'android'
+        run: flutter build apk --debug --no-pub
+      - name: Upload Android APK
+        if: matrix.platform == 'android'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: android-debug
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+      - name: Build iOS simulator app
+        if: matrix.platform == 'ios'
+        run: flutter build ios --simulator --debug --no-codesign --no-pub
+      - name: Archive iOS simulator app
+        if: matrix.platform == 'ios'
+        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app build/ios/ios-simulator.zip
+      - name: Upload iOS simulator app
+        if: matrix.platform == 'ios'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: ios-simulator
+          path: build/ios/iphonesimulator/ios-simulator.zip
+          if-no-files-found: error
+          retention-days: 7

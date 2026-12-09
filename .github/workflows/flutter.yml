@@ -44,59 +44,17 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  preview:
-    name: ${{ matrix.name }}
+  web:
+    name: Build and test browser preview
     if: ${{ !inputs.checks-only }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: android
-            name: Build Android debug APK
-            runner: ubuntu-24.04
-          - platform: ios
-            name: Build iOS simulator app
-            runner: macos-26
-          - platform: web
-            name: Build and test browser preview
-            runner: ubuntu-24.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-flutter
-        with:
-          platform: ${{ matrix.platform }}
       - name: Test browser storage
-        if: matrix.platform == 'web'
         run: flutter test --no-pub --platform chrome test/browser
       - name: Build web preview
-        if: matrix.platform == 'web'
         run: flutter build web --no-pub
-      - name: Build Android APK
-        if: matrix.platform == 'android'
-        run: flutter build apk --debug --no-pub
-      - name: Upload Android APK
-        if: matrix.platform == 'android'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: android-debug
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-      - name: Build iOS simulator app
-        if: matrix.platform == 'ios'
-        run: flutter build ios --simulator --debug --no-codesign --no-pub
-      - name: Archive iOS simulator app
-        if: matrix.platform == 'ios'
-        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphonesimulator/Runner.app build/ios/ios-simulator.zip
-      - name: Upload iOS simulator app
-        if: matrix.platform == 'ios'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
-        with:
-          name: ios-simulator
-          path: build/ios/ios-simulator.zip
-          if-no-files-found: error
-          retention-days: 14

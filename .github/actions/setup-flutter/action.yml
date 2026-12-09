@@ -7,14 +7,39 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Cache pinned Flutter SDK
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: ~/flutter-sdk-ci/flutter-3.50.1
+        key: flutter-${{ runner.os }}-${{ runner.arch }}-ae9b586f34a8443573f82ef57c3bf914a908cbf7
+    - name: Cache hosted Dart packages
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: |
+          ~/.pub-cache/hosted
+          ~/.pub-cache/hosted-hashes
+        key: pub-hosted-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock') }}
+        restore-keys: pub-hosted-${{ runner.os }}-${{ runner.arch }}-
+    - name: Cache Android dependency downloads
+      if: inputs.platform == 'android'
+      uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+      with:
+        path: |
+          ~/.gradle/wrapper/dists
+          ~/.gradle/caches/modules-2
+        key: android-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/settings.gradle.kts', 'android/app/build.gradle.kts', 'pubspec.lock') }}
+        restore-keys: android-downloads-${{ runner.os }}-${{ runner.arch }}-
     - name: Install Flutter 3.50.1
       shell: bash
       run: |
-        sdk="$RUNNER_TEMP/flutter-3.50.1"
-        git init --quiet "$sdk"
-        git -C "$sdk" fetch --quiet --depth=1 https://github.com/flutter/flutter.git \
-          refs/tags/3.50.1:refs/tags/3.50.1
-        git -C "$sdk" checkout --quiet --detach refs/tags/3.50.1
+        sdk="$HOME/flutter-sdk-ci/flutter-3.50.1"
+        if [[ ! -d "$sdk/.git" ]]; then
+          mkdir -p "$(dirname "$sdk")"
+          git init --quiet "$sdk"
+          git -C "$sdk" fetch --quiet --depth=1 https://github.com/flutter/flutter.git \
+            refs/tags/3.50.1:refs/tags/3.50.1
+          git -C "$sdk" checkout --quiet --detach refs/tags/3.50.1
+        fi
         test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
         echo "$sdk/bin" >> "$GITHUB_PATH"
     - name: Configure Android build tools
