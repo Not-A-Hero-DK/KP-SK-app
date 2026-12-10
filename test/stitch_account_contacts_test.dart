@@ -9,6 +9,7 @@ import 'package:kp_sk_app/features/backend/conference_api.dart';
 import 'package:kp_sk_app/features/contacts/contact_share_screen.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
+import 'package:kp_sk_app/l10n/conference_localizations.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -875,7 +876,7 @@ Widget _app(Widget child, {bool dark = false, Locale? locale}) => MaterialApp(
   theme: ConferenceEdition.kp2027.theme(
     dark ? Brightness.dark : Brightness.light,
   ),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: conferenceLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: Scaffold(body: SafeArea(child: child)),
 );
