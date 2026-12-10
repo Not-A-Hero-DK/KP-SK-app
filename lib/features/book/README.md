@@ -41,27 +41,30 @@ This path supports one active EPUB separately from the historical archive.
 
 ## Historical book catalogue
 
-The archive bundles only `assets/book_catalog.json` (titles, edition years
-and links to public source pages, not the book files). It works
-without a network on first launch. Some archive entries have information
-but no full digital edition. The app does not fetch files from archive
-links, and users leave the app only when they explicitly open a source.
-See the [source index](https://www.nordiclarp.org/wiki/Knutepunkt-books) and
-the link audit in [issue #6](https://github.com/Not-A-Hero-DK/KP-SK-app/issues/6).
+The app bundles catalogue metadata, not book files. Opening the archive shows
+the last valid cached catalogue or the bundled catalogue. The optional Firebase
+Remote Config JSON parameter `kp_book_catalog` is fetched when the archive
+opens, subject to the 15-minute fetch interval. If absent, invalid or not
+newer, the configured HTTPS fallback (`KP_BOOK_CATALOG_URL`) is checked.
+Only a strictly higher revision replaces the last valid catalogue. Keep
+`schema: 1` and stable book IDs; increase `revision` after edits.
 
-To update the archive without another build, set **KP_BOOK_CATALOG_URL**
-to a team-maintained HTTPS JSON endpoint in the release build (GitHub
-repository variable for Android and iOS, or a `--dart-define` for web).
-Use the same schema as the bundled JSON, `schema: 1`, a monotonic
-`revision` (higher than the bundled or previously served revision),
-and up to 160 entries in `books`. Every entry has a stable slug `id`,
-integer edition `year`, `title`, and `availability`:
-`source`, `unavailable`, or `forthcoming`. Use HTTPS for optional
-`source` pages (required for `source`); do not use direct PDF or EPUB
-links here. On web, serve the JSON with the site's allowed CORS origin.
-Opening or refreshing the archive retrieves only this small JSON. The
-last accepted update remains available if refresh fails.
+Use `source` for the public page and optional `pdf` for a verified direct HTTPS
+.pdf file on a source host. Example:
 
-The one-off conference EPUB still uses **KP_BOOK_MANIFEST_URL** and
-explicit download. Multi-book offline downloads and an in-app PDF reader
-are pending; confirm rights for direct downloads before enabling them.
+    {
+      "id": "example-edition", "year": 2026, "title": "Example Edition",
+      "availability": "source", "source": "https://publisher.example/book",
+      "pdf": "https://publisher.example/books/example.pdf"
+    }
+
+When no direct file is confirmed, omit `pdf`; keep future titles marked
+`forthcoming`. Use direct files rather than Google Drive, Dropbox or wiki
+preview endpoints that redirect or return HTML. Browser downloads additionally
+require the source server to allow cross-origin requests. No mirroring, proxy,
+bundled PDFs, account data or credentials are used.
+
+PDFs are downloaded only after the user taps Download PDF (with the existing one-time
+mobile-data confirmation). A successful download opens the in-app PDF reader.
+Reopen the same book to read it offline. Settings → Offline Downloads lists each PDF and its actual size. Use the delete action there or on the book page to remove
+the local PDF. The separate current EPUB path remains unchanged.

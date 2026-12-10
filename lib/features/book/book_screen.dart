@@ -219,7 +219,10 @@ class _BookScreenState extends State<BookScreen> {
                 label: Text(strings.bookArchiveTitle),
                 onPressed: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(
-                    builder: (context) => const BookCatalogScreen(),
+                    builder: (context) => BookCatalogScreen(
+                      allowMobileDownloads: widget.allowMobileDownloads,
+                      checkDownloadConnection: widget.checkDownloadConnection,
+                    ),
                   ),
                 ),
               ),

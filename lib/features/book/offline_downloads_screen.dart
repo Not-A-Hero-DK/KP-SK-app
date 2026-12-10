@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/generated/app_localizations.dart';
 import '../programme/programme.dart';
 import '../venue/venue_maps_screen.dart';
+import 'archive_pdf_download.dart';
 import 'book_updates.dart';
 
 class OfflineDownloadsScreen extends StatefulWidget {
@@ -13,18 +15,22 @@ class OfflineDownloadsScreen extends StatefulWidget {
     this.updates,
     this.onRemoved,
     this.programme,
+    this.archiveDownloads,
   });
 
   final BookUpdates? updates;
   final VoidCallback? onRemoved;
   final ProgrammeController? programme;
+  final ArchivePdfDownloads? archiveDownloads;
 
   @override
   State<OfflineDownloadsScreen> createState() => _OfflineDownloadsScreenState();
 }
 
 class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
+  late final _archive = widget.archiveDownloads ?? ArchivePdfDownloads();
   late Future<List<BookDownload>> _downloads = _load();
+  late Future<List<SavedArchivePdf>> _pdfDownloads = _loadPdf();
   bool _removing = false;
   AssetBundle? _bundle;
   Future<Set<VenueFloor>>? _floors;
@@ -42,7 +48,18 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
   Future<List<BookDownload>> _load() async =>
       await widget.updates?.downloads() ?? [];
 
-  Future<void> _remove(BookDownload download) async {
+  Future<List<SavedArchivePdf>> _loadPdf() async {
+    List<SavedArchivePdf> pdf;
+    try {
+      pdf = await _archive.downloads();
+    } on MissingPluginException {
+      pdf = [];
+    }
+    pdf.sort((a, b) => a.title.compareTo(b.title));
+    return pdf;
+  }
+
+  Future<void> _remove(Future<void> Function() remove) async {
     if (_removing) return;
     final s = AppLocalizations.of(context)!;
     final material = MaterialLocalizations.of(context);
@@ -66,10 +83,15 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
     if (!mounted || confirmed != true || _removing) return;
     setState(() => _removing = true);
     try {
-      await widget.updates!.removeDownload(download);
+      await remove();
       // Refresh the reader even if this screen was closed during deletion.
       widget.onRemoved?.call();
-      if (mounted) setState(() => _downloads = _load());
+      if (mounted) {
+        setState(() {
+          _downloads = _load();
+          _pdfDownloads = _loadPdf();
+        });
+      }
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(
@@ -186,64 +208,109 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
               builder: (context, snapshot) {
                 final loading =
                     snapshot.connectionState != ConnectionState.done;
-                final downloads = snapshot.data ?? const <BookDownload>[];
-                return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-                  children: [
-                    _offlineStatus(context, s),
-                    const SizedBox(height: 16),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        s.offlineBookStorage,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    if (loading)
-                      const Center(child: CircularProgressIndicator())
-                    else if (snapshot.hasError) ...[
-                      Text(s.offlineDownloadsError),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton(
-                          onPressed: () => setState(() => _downloads = _load()),
-                          child: Text(s.retry),
-                        ),
-                      ),
-                    ] else ...[
-                      Text(
-                        s.offlineBookStorageUsage(
-                          _fileSize(
-                            context,
-                            downloads.fold(
-                              0,
-                              (total, file) => total + file.bytes,
-                            ),
+                final epub = snapshot.data ?? const <BookDownload>[];
+                return FutureBuilder<List<SavedArchivePdf>>(
+                  future: _pdfDownloads,
+                  builder: (context, archive) {
+                    final pdf = archive.data ?? const <SavedArchivePdf>[];
+                    return ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                      children: [
+                        _offlineStatus(context, s),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            s.offlineBookStorage,
+                            style: theme.textTheme.titleMedium,
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (downloads.isEmpty) Text(s.offlineDownloadsEmpty),
-                      for (final download in downloads)
-                        Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.menu_book_outlined),
-                            title: Text(s.bookEditionTitle),
-                            subtitle: Text(
-                              'v${download.revision} · ${_fileSize(context, download.bytes)}',
-                            ),
-                            trailing: IconButton(
-                              tooltip: s.offlineDownloadsDelete,
-                              onPressed: _removing
-                                  ? null
-                                  : () => _remove(download),
-                              icon: const Icon(Icons.delete_outline),
+                        const SizedBox(height: 8),
+                        if (loading)
+                          const Center(child: CircularProgressIndicator())
+                        else if (snapshot.hasError) ...[
+                          Text(s.offlineDownloadsError),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton(
+                              onPressed: () =>
+                                  setState(() => _downloads = _load()),
+                              child: Text(s.retry),
                             ),
                           ),
-                        ),
-                    ],
-                  ],
+                        ] else ...[
+                          Text(
+                            s.offlineBookStorageUsage(
+                              _fileSize(
+                                context,
+                                epub.fold(
+                                      0,
+                                      (total, file) => total + file.bytes,
+                                    ) +
+                                    pdf.fold(
+                                      0,
+                                      (total, file) => total + file.bytes,
+                                    ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          if (archive.hasError)
+                            TextButton(
+                              onPressed: () =>
+                                  setState(() => _pdfDownloads = _loadPdf()),
+                              child: Text(
+                                '${s.offlineDownloadsError} ${s.retry}',
+                              ),
+                            ),
+                          if (epub.isEmpty && pdf.isEmpty && !archive.hasError)
+                            Text(s.offlineDownloadsEmpty),
+                          for (final download in epub)
+                            Card(
+                              child: ListTile(
+                                leading: const Icon(Icons.menu_book_outlined),
+                                title: Text(s.bookEditionTitle),
+                                subtitle: Text(
+                                  'v${download.revision} · ${_fileSize(context, download.bytes)}',
+                                ),
+                                trailing: IconButton(
+                                  tooltip: s.offlineDownloadsDelete,
+                                  onPressed: _removing
+                                      ? null
+                                      : () => _remove(
+                                          () => widget.updates!.removeDownload(
+                                            download,
+                                          ),
+                                        ),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                              ),
+                            ),
+                          for (final download in pdf)
+                            Card(
+                              child: ListTile(
+                                leading: const Icon(
+                                  Icons.picture_as_pdf_outlined,
+                                ),
+                                title: Text(download.title),
+                                subtitle: Text(
+                                  'PDF · ${_fileSize(context, download.bytes)}',
+                                ),
+                                trailing: IconButton(
+                                  tooltip: s.offlineDownloadsDelete,
+                                  onPressed: _removing
+                                      ? null
+                                      : () => _remove(
+                                          () => _archive.remove(download.id),
+                                        ),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ],
+                    );
+                  },
                 );
               },
             ),

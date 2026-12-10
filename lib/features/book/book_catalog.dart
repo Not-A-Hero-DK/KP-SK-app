@@ -15,6 +15,7 @@ class BookCatalogEntry {
     required this.title,
     required this.availability,
     this.source,
+    this.pdf,
   });
 
   final String id;
@@ -22,6 +23,7 @@ class BookCatalogEntry {
   final String title;
   final BookCatalogAvailability availability;
   final Uri? source;
+  final Uri? pdf;
 }
 
 class BookCatalog {
@@ -75,7 +77,16 @@ class BookCatalog {
           (availability == BookCatalogAvailability.source && source == null)) {
         throw const FormatException('Invalid book source page.');
       }
-      // This schema lists source pages, not direct library files.
+      final rawPdf = item['pdf'];
+      final pdf = rawPdf is String && rawPdf.length <= 2048
+          ? Uri.tryParse(rawPdf)
+          : null;
+      if (rawPdf != null &&
+          (availability != BookCatalogAvailability.source ||
+              !isCatalogPdfUrl(pdf))) {
+        throw const FormatException('Invalid direct book PDF.');
+      }
+      // Source remains a browser landing page, not a file.
       if (source != null &&
           (source.path.toLowerCase().endsWith('.pdf') ||
               source.path.toLowerCase().endsWith('.epub'))) {
@@ -88,6 +99,7 @@ class BookCatalog {
           title: (item['title'] as String).trim(),
           availability: availability,
           source: source,
+          pdf: pdf,
         ),
       );
     }
@@ -105,21 +117,30 @@ bool isCatalogHttpsUrl(Uri? url) =>
     url.host.isNotEmpty &&
     url.userInfo.isEmpty;
 
+bool isCatalogPdfUrl(Uri? url) =>
+    isCatalogHttpsUrl(url) &&
+    url!.port == 443 &&
+    !url.hasFragment &&
+    url.path.toLowerCase().endsWith('.pdf');
+
 class BookCatalogRepository {
   const BookCatalogRepository({
     required this.loadBundled,
     this.endpoint,
     this.cache,
     this.client,
+    this.loadRemoteConfig,
   });
 
   final Future<String> Function() loadBundled;
   final Uri? endpoint;
   final BookCatalogCache? cache;
   final http.Client? client;
+  final Future<String?> Function()? loadRemoteConfig;
   static const _timeout = Duration(seconds: 10);
 
-  bool get canRefresh => isCatalogHttpsUrl(endpoint);
+  bool get canRefresh =>
+      loadRemoteConfig != null || isCatalogHttpsUrl(endpoint);
 
   Future<BookCatalog> initial() async {
     BookCatalog? stored;
@@ -142,8 +163,22 @@ class BookCatalogRepository {
 
   /// Fetches metadata only. Never resolves or downloads entries' book files.
   Future<BookCatalog> refresh(BookCatalog? previous) async {
+    if (loadRemoteConfig case final load?) {
+      try {
+        final raw = await load().timeout(_timeout);
+        if (raw != null && raw.isNotEmpty) {
+          final received = BookCatalog.parse(raw);
+          if (previous == null || received.revision > previous.revision) {
+            return await _accept(raw, received);
+          }
+        }
+      } catch (_) {
+        // Firebase may be unavailable; try the configured HTTPS fallback.
+      }
+    }
     final url = endpoint;
-    if (url == null || !canRefresh) {
+    if (!isCatalogHttpsUrl(url) && previous != null) return previous;
+    if (url == null || !isCatalogHttpsUrl(url)) {
       throw const FormatException('Invalid catalogue endpoint.');
     }
     final requestClient = client ?? http.Client();
@@ -160,15 +195,19 @@ class BookCatalogRepository {
       if (previous != null && received.revision <= previous.revision) {
         return previous;
       }
-      try {
-        await cache?.write(raw);
-      } catch (_) {
-        // Metadata remains available in this session if storage is unavailable.
-      }
-      return received;
+      return await _accept(raw, received);
     } finally {
       if (client == null) requestClient.close();
     }
+  }
+
+  Future<BookCatalog> _accept(String raw, BookCatalog received) async {
+    try {
+      await cache?.write(raw);
+    } catch (_) {
+      // Metadata remains available in this session if storage is unavailable.
+    }
+    return received;
   }
 
   Future<List<int>> _boundedBody(Stream<List<int>> stream) async {

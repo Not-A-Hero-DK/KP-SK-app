@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 1,
+  "revision": 3,
   "books": [
     {
       "id": "kp-2027-kp-book-of-2027",
@@ -14,14 +14,16 @@
       "year": 2026,
       "title": "Seasons of Larp",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Seasons_of_Larp"
+      "source": "https://www.nordiclarp.org/wiki/Seasons_of_Larp",
+      "pdf": "https://www.nordiclarp.org/wiki/images/d/da/KP26_seasons_of_larp_PDF_singles_S.pdf"
     },
     {
       "id": "kp-2025-anatomy-of-larp-thoughts-a-breathing-corpus",
       "year": 2025,
       "title": "Anatomy of Larp Thoughts: a breathing corpus",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Anatomy_of_Larp_Thoughts:_a_breathing_corpus"
+      "source": "https://www.nordiclarp.org/wiki/Anatomy_of_Larp_Thoughts:_a_breathing_corpus",
+      "pdf": "https://www.nordiclarp.org/wiki/images/3/34/KP25_PDF_-_small_single_pages.pdf"
     },
     {
       "id": "kp-2024-liminal-encounters",
@@ -35,7 +37,8 @@
       "year": 2022,
       "title": "Distance of Touch",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Distance_of_Touch"
+      "source": "https://www.nordiclarp.org/wiki/Distance_of_Touch",
+      "pdf": "https://www.nordiclarp.org/wiki/images/b/b3/KP22_Distance_of_Touch_Magazine.pdf"
     },
     {
       "id": "kp-2021-book-of-magic-vibrant-fragments-of-larp-practices",
@@ -70,70 +73,80 @@
       "year": 2017,
       "title": "Once Upon a Nordic Larp... Twenty Years of Playing Stories",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Once_Upon_a_Nordic_Larp..._Twenty_Years_of_Playing_Stories"
+      "source": "https://www.nordiclarp.org/wiki/Once_Upon_a_Nordic_Larp..._Twenty_Years_of_Playing_Stories",
+      "pdf": "https://www.nordiclarp.org/wiki/images/d/d4/2017_OnceUponANordicLarp.pdf"
     },
     {
       "id": "kp-2016-larp-politics-systems-theory-and-gender-in-action",
       "year": 2016,
       "title": "Larp Politics - Systems, Theory, and Gender in Action",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Larp_Politics_-_Systems,_Theory,_and_Gender_in_Action"
+      "source": "https://www.nordiclarp.org/wiki/Larp_Politics_-_Systems,_Theory,_and_Gender_in_Action",
+      "pdf": "https://www.nordiclarp.org/wiki/images/6/6a/2016_Larp_Politics.pdf"
     },
     {
       "id": "kp-2016-larp-realia-analysis-design-and-discussions-of-nordic-larp",
       "year": 2016,
       "title": "Larp Realia - Analysis, Design, and Discussions of Nordic Larp",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Larp_Realia_-_Analysis,_Design,_and_Discussions_of_Nordic_Larp"
+      "source": "https://www.nordiclarp.org/wiki/Larp_Realia_-_Analysis,_Design,_and_Discussions_of_Nordic_Larp",
+      "pdf": "https://www.nordiclarp.org/wiki/images/f/f5/2016_Larp_Realia.pdf"
     },
     {
       "id": "kp-2015-the-knudepunkt-2015-companion-book",
       "year": 2015,
       "title": "The Knudepunkt 2015 Companion Book",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/The_Knudepunkt_2015_Companion_Book"
+      "source": "https://www.nordiclarp.org/wiki/The_Knudepunkt_2015_Companion_Book",
+      "pdf": "https://www.nordiclarp.org/wiki/images/2/27/Kp2015companionbook.pdf"
     },
     {
       "id": "kp-2015-the-nordic-larp-yearbook-2014",
       "year": 2015,
       "title": "The Nordic Larp Yearbook 2014",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/The_Nordic_Larp_Yearbook_2014"
+      "source": "https://www.nordiclarp.org/wiki/The_Nordic_Larp_Yearbook_2014",
+      "pdf": "https://www.nordiclarp.org/wiki/images/6/6d/Nordiclarpyearbook2014.pdf"
     },
     {
       "id": "kp-2014-the-cutting-edge-of-nordic-larp",
       "year": 2014,
       "title": "The Cutting Edge of Nordic Larp",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/The_Cutting_Edge_of_Nordic_Larp"
+      "source": "https://www.nordiclarp.org/wiki/The_Cutting_Edge_of_Nordic_Larp",
+      "pdf": "https://www.nordiclarp.org/wiki/images/e/e8/2014_The_Cutting_Edge_of_Nordic_Larp.pdf"
     },
     {
       "id": "kp-2014-the-foundation-stone-of-nordic-larp",
       "year": 2014,
       "title": "The Foundation Stone of Nordic Larp",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/The_Foundation_Stone_of_Nordic_Larp"
+      "source": "https://www.nordiclarp.org/wiki/The_Foundation_Stone_of_Nordic_Larp",
+      "pdf": "https://www.nordiclarp.org/wiki/images/8/80/2014_The_Foundation_Stone_of_Nordic_Larp.pdf"
     },
     {
       "id": "kp-2013-crossing-habitual-borders",
       "year": 2013,
       "title": "Crossing Habitual Borders",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Crossing_Habitual_Borders"
+      "source": "https://www.nordiclarp.org/wiki/Crossing_Habitual_Borders",
+      "pdf": "https://www.nordiclarp.org/wiki/images/3/3b/2013_Crossing_Habitual_Borders.pdf"
     },
     {
       "id": "kp-2013-crossing-physical-borders",
       "year": 2013,
       "title": "Crossing Physical Borders",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Crossing_Physical_Borders"
+      "source": "https://www.nordiclarp.org/wiki/Crossing_Physical_Borders",
+      "pdf": "https://www.nordiclarp.org/wiki/images/4/4d/2013_Crossing_Physical_Borders.pdf"
     },
     {
       "id": "kp-2013-crossing-theoretical-borders",
       "year": 2013,
       "title": "Crossing Theoretical Borders",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Crossing_Theoretical_Borders"
+      "source": "https://www.nordiclarp.org/wiki/Crossing_Theoretical_Borders",
+      "pdf": "https://www.nordiclarp.org/wiki/images/3/3d/2013_Crossing_Theoretical_Borders.pdf"
     },
     {
       "id": "kp-2013-exploring-borders",
@@ -147,91 +160,104 @@
       "year": 2012,
       "title": "States of Play: Nordic Larp Around the World",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/States_of_Play:_Nordic_Larp_Around_the_World"
+      "source": "https://www.nordiclarp.org/wiki/States_of_Play:_Nordic_Larp_Around_the_World",
+      "pdf": "https://www.nordiclarp.org/wiki/images/a/a0/2012-States.of.play.pdf"
     },
     {
       "id": "kp-2011-do-larp-documentary-writings-from-kp2011",
       "year": 2011,
       "title": "Do Larp - Documentary Writings from KP2011",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Do_Larp_-_Documentary_Writings_from_KP2011"
+      "source": "https://www.nordiclarp.org/wiki/Do_Larp_-_Documentary_Writings_from_KP2011",
+      "pdf": "https://www.nordiclarp.org/wiki/images/e/e4/2011-Do.larp.pdf"
     },
     {
       "id": "kp-2011-talk-larp-provocative-writings-from-kp2011",
       "year": 2011,
       "title": "Talk Larp - Provocative Writings from KP2011",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Talk_Larp_-_Provocative_Writings_from_KP2011"
+      "source": "https://www.nordiclarp.org/wiki/Talk_Larp_-_Provocative_Writings_from_KP2011",
+      "pdf": "https://www.nordiclarp.org/wiki/images/d/d9/2011-Talk.larp.pdf"
     },
     {
       "id": "kp-2011-think-larp-academic-writings-from-kp2011",
       "year": 2011,
       "title": "Think Larp - Academic Writings from KP2011",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Think_Larp_-_Academic_Writings_from_KP2011"
+      "source": "https://www.nordiclarp.org/wiki/Think_Larp_-_Academic_Writings_from_KP2011",
+      "pdf": "https://www.nordiclarp.org/wiki/images/c/c5/2011-Think.larp.pdf"
     },
     {
       "id": "kp-2010-playing-reality",
       "year": 2010,
       "title": "Playing Reality",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Playing_Reality"
+      "source": "https://www.nordiclarp.org/wiki/Playing_Reality",
+      "pdf": "https://www.nordiclarp.org/wiki/images/9/97/2010-Playing.Reality.pdf"
     },
     {
       "id": "kp-2009-larp-the-universe-and-everything",
       "year": 2009,
       "title": "Larp, the Universe and Everything",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Larp,_the_Universe_and_Everything"
+      "source": "https://www.nordiclarp.org/wiki/Larp,_the_Universe_and_Everything",
+      "pdf": "https://www.nordiclarp.org/wiki/images/b/bf/2009-Larp.the.Universe.and.Everything.pdf"
     },
     {
       "id": "kp-2008-playground-worlds",
       "year": 2008,
       "title": "Playground Worlds",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Playground_Worlds"
+      "source": "https://www.nordiclarp.org/wiki/Playground_Worlds",
+      "pdf": "https://www.nordiclarp.org/wiki/images/c/c3/2008-Playground.Worlds.pdf"
     },
     {
       "id": "kp-2007-lifelike",
       "year": 2007,
       "title": "Lifelike",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Lifelike"
+      "source": "https://www.nordiclarp.org/wiki/Lifelike",
+      "pdf": "https://www.nordiclarp.org/wiki/images/a/af/2007-Lifelike.pdf"
     },
     {
       "id": "kp-2006-role-play-art",
       "year": 2006,
       "title": "Role, Play, Art",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Role,_Play,_Art"
+      "source": "https://www.nordiclarp.org/wiki/Role,_Play,_Art",
+      "pdf": "https://www.nordiclarp.org/wiki/images/7/74/2006-Role.Play.Art.pdf"
     },
     {
       "id": "kp-2005-dissecting-larp",
       "year": 2005,
       "title": "Dissecting Larp",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Dissecting_Larp"
+      "source": "https://www.nordiclarp.org/wiki/Dissecting_Larp",
+      "pdf": "https://www.nordiclarp.org/wiki/images/9/95/2005-Dissecting.Larp.pdf"
     },
     {
       "id": "kp-2004-beyond-role-and-play",
       "year": 2004,
       "title": "Beyond Role and Play",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Beyond_Role_and_Play"
+      "source": "https://www.nordiclarp.org/wiki/Beyond_Role_and_Play",
+      "pdf": "https://www.nordiclarp.org/wiki/images/8/84/2004-Beyond.Role.and.Play.pdf"
     },
     {
       "id": "kp-2003-as-larp-grows-up",
       "year": 2003,
       "title": "As Larp Grows Up",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/As_Larp_Grows_Up"
+      "source": "https://www.nordiclarp.org/wiki/As_Larp_Grows_Up",
+      "pdf": "https://www.nordiclarp.org/wiki/images/c/c2/2003-As.Larp.Grows.Up.pdf"
     },
     {
       "id": "kp-2001-the-book",
       "year": 2001,
       "title": "The Book",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/The_Book"
+      "source": "https://www.nordiclarp.org/wiki/The_Book",
+      "pdf": "https://www.nordiclarp.org/wiki/images/1/1f/Kp2001book.pdf"
     }
   ]
 }

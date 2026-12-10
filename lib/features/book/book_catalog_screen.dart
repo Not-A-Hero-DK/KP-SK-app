@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -8,6 +10,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'book_catalog.dart';
 import 'book_catalog_cache.dart';
+import 'archive_pdf_screen.dart';
+import 'book_download_policy.dart';
 
 const bookCatalogAsset = 'assets/book_catalog.json';
 
@@ -17,19 +21,46 @@ BookCatalogRepository _configuredRepository() {
   return BookCatalogRepository(
     loadBundled: () => rootBundle.loadString(bookCatalogAsset),
     endpoint: endpoint,
-    cache: isCatalogHttpsUrl(endpoint)
-        ? createBookCatalogCache(
-            sha256.convert(utf8.encode(rawUrl)).toString().substring(0, 20),
-          )
-        : null,
+    cache: createBookCatalogCache(
+      sha256
+          .convert(utf8.encode('archive-v1:$rawUrl'))
+          .toString()
+          .substring(0, 20),
+    ),
+    loadRemoteConfig: Firebase.apps.isEmpty ? null : _loadFirebaseCatalogue,
   );
 }
 
+Future<String?> _loadFirebaseCatalogue() async {
+  final remote = FirebaseRemoteConfig.instance;
+  await remote.setConfigSettings(
+    RemoteConfigSettings(
+      fetchTimeout: const Duration(seconds: 8),
+      minimumFetchInterval: const Duration(minutes: 15),
+    ),
+  );
+  try {
+    await remote.fetchAndActivate();
+  } catch (_) {
+    await remote.activate();
+  }
+  final value = remote.getString('kp_book_catalog');
+  return value.isEmpty ? null : value;
+}
+
 class BookCatalogScreen extends StatefulWidget {
-  const BookCatalogScreen({super.key, this.repository, this.openSource});
+  const BookCatalogScreen({
+    super.key,
+    this.repository,
+    this.openSource,
+    this.allowMobileDownloads = false,
+    this.checkDownloadConnection = checkBookDownloadConnection,
+  });
 
   final BookCatalogRepository? repository;
   final Future<bool> Function(Uri)? openSource;
+  final bool allowMobileDownloads;
+  final Future<BookDownloadConnection> Function() checkDownloadConnection;
 
   @override
   State<BookCatalogScreen> createState() => _BookCatalogScreenState();
@@ -151,6 +182,26 @@ class _BookCatalogScreenState extends State<BookCatalogScreen> {
               BookCatalogAvailability.forthcoming => s.bookArchiveForthcoming,
             };
             final source = book.source;
+            if (book.pdf != null) {
+              return ListTile(
+                key: ValueKey('catalog-book-${book.id}'),
+                title: Text(book.title),
+                subtitle: Text('${book.year} · PDF'),
+                trailing: const Icon(Icons.picture_as_pdf_outlined),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => ArchivePdfScreen(
+                      book: book,
+                      allowMobileDownloads: widget.allowMobileDownloads,
+                      checkDownloadConnection: widget.checkDownloadConnection,
+                      openSource: source == null
+                          ? null
+                          : () => _openSource(source),
+                    ),
+                  ),
+                ),
+              );
+            }
             return ListTile(
               key: ValueKey('catalog-book-${book.id}'),
               title: Text(book.title),
