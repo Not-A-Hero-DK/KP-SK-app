@@ -95,13 +95,13 @@ class _TravelNearbyScreen extends StatelessWidget {
             if (booksBySms) ...[
               (Icons.credit_card, 'Visa'),
               (Icons.credit_card, 'Mastercard'),
-              (Icons.contactless_outlined, 'Apple Pay'),
-              (Icons.contactless_outlined, 'Google Pay'),
             ] else ...[
               (Icons.credit_card, s.travelPaymentCard),
               (Icons.credit_card, 'Visa/Dankort'),
               (Icons.smartphone_outlined, 'MobilePay'),
             ],
+            (Icons.contactless_outlined, 'Apple Pay'),
+            (Icons.contactless_outlined, 'Google Pay'),
             (Icons.payments_outlined, s.travelPaymentCash),
           ],
           unavailable: booksBySms ? s.travelNoMobilePay : null,
