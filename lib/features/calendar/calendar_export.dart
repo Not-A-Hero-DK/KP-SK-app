@@ -40,10 +40,16 @@ void _showMessage(BuildContext context, String message) {
 
 /// Add a session to the calendar, with a chooser for repeated programme items.
 class CalendarExportButton extends StatefulWidget {
-  const CalendarExportButton({super.key, required this.activity, this.session});
+  const CalendarExportButton({
+    super.key,
+    required this.activity,
+    this.session,
+    this.edition = ConferenceEdition.kp2027,
+  });
 
   final Activity activity;
   final ProgrammeSession? session;
+  final ConferenceEdition edition;
 
   @override
   State<CalendarExportButton> createState() => _CalendarExportButtonState();
@@ -62,7 +68,11 @@ class _CalendarExportButtonState extends State<CalendarExportButton> {
           ? sessions.single
           : await _chooseSession(sessions, strings);
       if (session == null || !mounted) return;
-      final event = CalendarEvent.fromSession(widget.activity, session);
+      final event = CalendarEvent.fromSession(
+        widget.activity,
+        session,
+        eventLocalTime: widget.edition.eventTime,
+      );
       if (_native) {
         try {
           if (await _channel.invokeMethod<bool>(
@@ -125,15 +135,13 @@ class _CalendarExportButtonState extends State<CalendarExportButton> {
                       value: session,
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        date.format(
-                          session.localStart ?? session.start.toLocal(),
-                        ),
+                        date.format(widget.edition.eventTime(session.start)),
                         style: theme.textTheme.titleSmall,
                       ),
                       subtitle: Text(
                         [
-                          '${time.format(session.localStart ?? session.start.toLocal())}'
-                              ' – ${time.format(session.localEnd ?? session.end.toLocal())}',
+                          '${time.format(widget.edition.eventTime(session.start))}'
+                              ' – ${time.format(widget.edition.eventTime(session.end))}',
                           if (session.location.isNotEmpty) session.location,
                         ].join('\n'),
                       ),

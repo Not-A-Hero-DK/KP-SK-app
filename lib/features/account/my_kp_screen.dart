@@ -471,6 +471,7 @@ class _MyKpScreenState extends State<MyKpScreen> {
           Flexible(
             child: ConferenceUpdateStamp(
               updatedAt: _lastUpdatedAt,
+              edition: widget.edition,
               color: brand.white,
             ),
           ),
@@ -492,8 +493,8 @@ class _MyKpScreenState extends State<MyKpScreen> {
 
   Widget _registeredSessionTile(ProgrammeItem item, ProgrammeSession session) {
     final locale = AppLocalizations.of(context)!.localeName;
-    final start = session.localStart ?? widget.edition.eventTime(session.start);
-    final stop = session.localEnd ?? widget.edition.eventTime(session.end);
+    final start = widget.edition.eventTime(session.start);
+    final stop = widget.edition.eventTime(session.end);
     final time = DateFormat.Hm(locale);
     return ListTile(
       leading: const Icon(Icons.event_available_outlined),
@@ -529,9 +530,7 @@ class _MyKpScreenState extends State<MyKpScreen> {
         final firstSession = activity?.sessions.firstOrNull;
         var summary = item.format.name;
         if (firstSession != null) {
-          final start =
-              firstSession.localStart ??
-              widget.edition.eventTime(firstSession.start);
+          final start = widget.edition.eventTime(firstSession.start);
           final locale = strings.localeName;
           summary =
               '$summary · ${DateFormat.MMMEd(locale).format(start)} '

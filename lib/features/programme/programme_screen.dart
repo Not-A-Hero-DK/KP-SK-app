@@ -793,6 +793,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
               Flexible(
                 child: ConferenceUpdateStamp(
                   updatedAt: controller.lastOnlineRefreshAt,
+                  edition: widget.edition,
                   color: brand.white,
                   stampKey: const Key('programme-last-fetch'),
                 ),
@@ -2376,7 +2377,7 @@ class _TimetableGridState extends State<_TimetableGrid> {
     if (!session.end.isAfter(session.start)) {
       return _start(slot).add(const Duration(minutes: 15));
     }
-    return session.localEnd ?? widget.edition.eventTime(session.end);
+    return widget.edition.eventTime(session.end);
   }
 
   @override
@@ -3425,7 +3426,7 @@ class ProgrammeActivityRow extends StatelessWidget {
         ? null
         : usesAreaColourRow
         ? (current.end.isAfter(current.start)
-              ? clock.format(current.localEnd ?? edition.eventTime(current.end))
+              ? clock.format(edition.eventTime(current.end))
               : null)
         : showEndTime
         ? clock.format(edition.eventTime(current.end))
@@ -4186,6 +4187,7 @@ class _ActivityDetails extends StatelessWidget {
                                   CalendarExportButton(
                                     activity: activity,
                                     session: session,
+                                    edition: edition,
                                   ),
                                 ],
                               ],
@@ -4203,6 +4205,7 @@ class _ActivityDetails extends StatelessWidget {
                         child: CalendarProgrammeTile(
                           activities: [activity],
                           sessionGroup: true,
+                          edition: edition,
                         ),
                       ),
                     ),
@@ -4276,12 +4279,12 @@ String _programmeTimeRange(
   String locale,
 ) {
   final time = DateFormat.Hm(locale);
-  final endsAt = session.localEnd ?? edition.eventTime(session.end);
+  final endsAt = edition.eventTime(session.end);
   return '${time.format(_startTime(session, edition))}–${time.format(endsAt)}';
 }
 
 DateTime _startTime(ProgrammeSession session, ConferenceEdition edition) =>
-    session.localStart ?? edition.eventTime(session.start);
+    edition.eventTime(session.start);
 
 // Programme groups follow the venue's clock, not the phone's clock. Post-
 // midnight sessions stay with the previous evening until 06:00 venue time.

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import '../../app/edition.dart';
 import '../backend/api_models.dart';
 import '../programme/programme.dart';
 
@@ -18,12 +19,12 @@ class CalendarEvent {
        location = session.location,
        start = session.start.toUtc(),
        end = session.end.toUtc(),
-       eventLocalStart =
-           session.localStart ??
-           eventLocalTime?.call(session.start) ??
-           session.start,
-       eventLocalEnd =
-           session.localEnd ?? eventLocalTime?.call(session.end) ?? session.end;
+       eventLocalStart = (eventLocalTime ?? ConferenceEdition.kp2027.eventTime)(
+         session.start,
+       ),
+       eventLocalEnd = (eventLocalTime ?? ConferenceEdition.kp2027.eventTime)(
+         session.end,
+       );
 
   final String uid;
   final String title;

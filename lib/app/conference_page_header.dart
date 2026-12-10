@@ -88,24 +88,26 @@ class ConferencePageHeader extends StatelessWidget {
   }
 }
 
-/// Displays a verified refresh time without confusing it with event local time.
+/// Displays a verified refresh time using the conference clock.
 class ConferenceUpdateStamp extends StatelessWidget {
   const ConferenceUpdateStamp({
     super.key,
     required this.updatedAt,
     required this.color,
     this.stampKey,
+    this.edition = ConferenceEdition.kp2027,
   });
 
   final DateTime? updatedAt;
   final Color color;
   final Key? stampKey;
+  final ConferenceEdition edition;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final material = MaterialLocalizations.of(context);
-    final updated = updatedAt?.toLocal();
+    final updated = updatedAt == null ? null : edition.eventTime(updatedAt!);
     final stamp = updated == null
         ? strings.notUpdatedYet
         : '${material.formatMediumDate(updated)} · ${material.formatTimeOfDay(TimeOfDay.fromDateTime(updated), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}';

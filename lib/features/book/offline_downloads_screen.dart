@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../programme/programme.dart';
 import '../venue/venue_maps_screen.dart';
@@ -16,12 +17,14 @@ class OfflineDownloadsScreen extends StatefulWidget {
     this.onRemoved,
     this.programme,
     this.archiveDownloads,
+    this.edition = ConferenceEdition.kp2027,
   });
 
   final BookUpdates? updates;
   final VoidCallback? onRemoved;
   final ProgrammeController? programme;
   final ArchivePdfDownloads? archiveDownloads;
+  final ConferenceEdition edition;
 
   @override
   State<OfflineDownloadsScreen> createState() => _OfflineDownloadsScreenState();
@@ -118,7 +121,7 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
   String _programmeStatus(BuildContext context, AppLocalizations strings) {
     final cached = widget.programme?.cachedAt;
     if (cached == null) return strings.offlineNotSaved;
-    final local = cached.toLocal();
+    final local = widget.edition.eventTime(cached);
     final material = MaterialLocalizations.of(context);
     final date = material.formatMediumDate(local);
     final time = material.formatTimeOfDay(
