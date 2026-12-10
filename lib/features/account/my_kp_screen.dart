@@ -13,8 +13,10 @@ import '../backend/conference_api.dart';
 import '../programme/programme.dart';
 import '../programme/programme_screen.dart';
 
-// The browser link is always the official My KP site, never a build-time API override.
-final _myKpWebsite = Uri.https('mykp.knudepunkt27.dk', '/');
+// Browser destinations are official MyKP pages, independent of the API environment.
+const _myKpHost = 'mykp.knudepunkt27.dk';
+final _myKpWebsite = Uri.https(_myKpHost, '/accounts/login/');
+final _myKpPasswordReset = Uri.https(_myKpHost, '/accounts/password_reset/');
 
 class MyKpScreen extends StatefulWidget {
   const MyKpScreen({
@@ -116,10 +118,10 @@ class _MyKpScreenState extends State<MyKpScreen> {
     }
   }
 
-  Future<void> _openWebsite() async {
+  Future<void> _openInBrowser(Uri destination) async {
     try {
       if (await launchUrl(
-        _myKpWebsite,
+        destination,
         mode: LaunchMode.externalApplication,
         webOnlyWindowName: '_blank',
       )) {
@@ -188,257 +190,228 @@ class _MyKpScreenState extends State<MyKpScreen> {
     final theme = Theme.of(context);
     final account = _account;
 
+    if (account == null) {
+      return Column(
+        children: [
+          _accountHeader(strings),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) => RefreshIndicator(
+                onRefresh: _refresh,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: _signedOut(strings, theme),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return RefreshIndicator(
       onRefresh: _refresh,
       child: CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
-          SliverToBoxAdapter(child: _accountHeader(strings, account)),
+          SliverToBoxAdapter(child: _accountHeader(strings)),
           SliverToBoxAdapter(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                account == null ? 16 : 24,
-                16,
-                0,
-              ),
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_busy && !_signingIn) ...[
-                    const LinearProgressIndicator(),
-                    const SizedBox(height: 8),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(strings.accountRefreshing),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (_sessionExpired) ...[
-                    _AccountNotice(
-                      icon: Icons.schedule_outlined,
-                      title: strings.kpSessionExpired,
-                      message: strings.kpSessionExpiredBody,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (_error case final error?) ...[
-                    _AccountNotice(
-                      icon: _canRetryRefresh
-                          ? Icons.cloud_off_outlined
-                          : Icons.error_outline,
-                      title: error(strings),
-                      message: _canRetryRefresh && account != null
-                          ? strings.kpSavedAccountShown
-                          : null,
-                      quiet: _canRetryRefresh && account != null,
-                      retry: _canRetryRefresh ? _refresh : null,
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  if (account == null) ...[
-                    Text(
-                      strings.signInCredentials,
-                      style: theme.textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 16),
-                    AutofillGroup(
-                      onDisposeAction: AutofillContextAction.cancel,
-                      child: Form(
-                        key: _form,
-                        child: Column(
+                  ..._notices(strings, hasAccount: true),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final profile = account.profile;
+                      final identity = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (profile.displayName.isNotEmpty)
+                            Text(
+                              profile.displayName,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          Text(
+                            profile.email,
+                            style: theme.textTheme.bodyMedium,
+                          ),
+                        ],
+                      );
+                      final signOut = OutlinedButton(
+                        onPressed: _busy ? null : _signOut,
+                        child: Text(strings.signOut),
+                      );
+                      if (constraints.maxWidth < 300 ||
+                          MediaQuery.textScalerOf(context).scale(14) >= 20) {
+                        return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            TextFormField(
-                              controller: _email,
-                              enabled: !_busy,
-                              keyboardType: TextInputType.emailAddress,
-                              inputFormatters: [_noEmoji],
-                              textInputAction: TextInputAction.next,
-                              autofillHints: const [AutofillHints.username],
-                              autocorrect: false,
-                              decoration: InputDecoration(
-                                labelText: strings.email,
-                                errorMaxLines: 3,
-                                floatingLabelBehavior:
-                                    FloatingLabelBehavior.always,
-                                filled: true,
-                                fillColor: _paper(theme),
-                                border: const OutlineInputBorder(),
-                              ),
-                              validator: (value) {
-                                final email = value?.trim() ?? '';
-                                if (email.isEmpty) return strings.enterEmail;
-                                if (!_emailSyntax.hasMatch(email) ||
-                                    _emoji.hasMatch(email)) {
-                                  return strings.invalidSignInEmail;
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            TextFormField(
-                              controller: _password,
-                              enabled: !_busy,
-                              obscureText: !_showPassword,
-                              enableIMEPersonalizedLearning: false,
-                              enableSuggestions: false,
-                              autocorrect: false,
-                              autofillHints: const [AutofillHints.password],
-                              onFieldSubmitted: (_) => _signIn(),
-                              decoration: InputDecoration(
-                                labelText: strings.password,
-                                errorMaxLines: 3,
-                                floatingLabelBehavior:
-                                    FloatingLabelBehavior.always,
-                                filled: true,
-                                fillColor: _paper(theme),
-                                border: const OutlineInputBorder(),
-                                suffixIcon: IconButton(
-                                  tooltip: _showPassword
-                                      ? strings.hidePassword
-                                      : strings.showPassword,
-                                  onPressed: _busy
-                                      ? null
-                                      : () => setState(
-                                          () => _showPassword = !_showPassword,
-                                        ),
-                                  icon: Icon(
-                                    _showPassword
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                  ),
-                                ),
-                              ),
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return strings.enterPassword;
-                                }
-                                return null;
-                              },
-                            ),
-                            const SizedBox(height: 16),
-                            FilledButton(
-                              key: const Key('my-kp-sign-in'),
-                              onPressed: _busy ? null : _signIn,
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(48),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                              child: _signingIn
-                                  ? Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        const SizedBox.square(
-                                          dimension: 18,
-                                          child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Flexible(
-                                          child: Text(strings.accountSigningIn),
-                                        ),
-                                      ],
-                                    )
-                                  : Text(strings.signIn),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (account != null) ...[
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final profile = account.profile;
-                        final identity = Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (profile.displayName.isNotEmpty)
-                              Text(
-                                profile.displayName,
-                                style: theme.textTheme.titleMedium,
-                              ),
-                            Text(
-                              profile.email,
-                              style: theme.textTheme.bodyMedium,
+                            identity,
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: signOut,
                             ),
                           ],
                         );
-                        final signOut = OutlinedButton(
-                          onPressed: _busy ? null : _signOut,
-                          child: Text(strings.signOut),
-                        );
-                        if (constraints.maxWidth < 300 ||
-                            MediaQuery.textScalerOf(context).scale(14) >= 20) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              identity,
-                              Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: signOut,
-                              ),
-                            ],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            Expanded(child: identity),
-                            const SizedBox(width: 12),
-                            signOut,
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    _AccountSection(
-                      title: strings.organisedProgramme,
-                      empty: strings.noOrganisedProgramme,
-                      children: [
-                        for (final item in account.programmeItems)
-                          _organisedItem(item),
-                      ],
-                    ),
-                    _purchases(
-                      strings.tickets,
-                      strings.noTickets,
-                      account.tickets,
-                    ),
-                    _purchases(
-                      strings.addons,
-                      strings.noAddons,
-                      account.addons,
-                    ),
-                    _AccountSection(
-                      title: strings.registeredSessions,
-                      empty: strings.noRegisteredSessions,
-                      children: [
-                        for (final (item, session) in _registeredSessions(
-                          account,
-                        ))
-                          _registeredSessionTile(item, session),
-                      ],
-                    ),
-                  ],
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: identity),
+                          const SizedBox(width: 12),
+                          signOut,
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _AccountSection(
+                    title: strings.organisedProgramme,
+                    empty: strings.noOrganisedProgramme,
+                    children: [
+                      for (final item in account.programmeItems)
+                        _organisedItem(item),
+                    ],
+                  ),
+                  _purchases(
+                    strings.tickets,
+                    strings.noTickets,
+                    account.tickets,
+                  ),
+                  _purchases(strings.addons, strings.noAddons, account.addons),
+                  _AccountSection(
+                    title: strings.registeredSessions,
+                    empty: strings.noRegisteredSessions,
+                    children: [
+                      for (final (item, session) in _registeredSessions(
+                        account,
+                      ))
+                        _registeredSessionTile(item, session),
+                    ],
+                  ),
                 ],
               ),
             ),
           ),
-          if (account == null)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
-                child: Align(
-                  alignment: Alignment.bottomCenter,
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _notices(
+    AppLocalizations strings, {
+    bool hasAccount = false,
+  }) => [
+    if (_busy && !_signingIn) ...[
+      const LinearProgressIndicator(),
+      const SizedBox(height: 8),
+      Semantics(liveRegion: true, child: Text(strings.accountRefreshing)),
+      const SizedBox(height: 16),
+    ],
+    if (_sessionExpired) ...[
+      _AccountNotice(
+        icon: Icons.schedule_outlined,
+        title: strings.kpSessionExpired,
+        message: strings.kpSessionExpiredBody,
+      ),
+      const SizedBox(height: 16),
+    ],
+    if (_error case final error?) ...[
+      _AccountNotice(
+        icon: _canRetryRefresh ? Icons.cloud_off_outlined : Icons.error_outline,
+        title: error(strings),
+        message: _canRetryRefresh && hasAccount
+            ? strings.kpSavedAccountShown
+            : null,
+        quiet: _canRetryRefresh && hasAccount,
+        retry: _canRetryRefresh ? _refresh : null,
+      ),
+      const SizedBox(height: 16),
+    ],
+  ];
+
+  Widget _signedOut(AppLocalizations strings, ThemeData theme) {
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xff142e49), Color(0xff0c192b)]
+              : const [Color(0xffe6f0f9), Color(0xfff8f6f1)],
+        ),
+      ),
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ExcludeSemantics(
+                  child: CustomPaint(
+                    painter: _LoginOrbit(
+                      scheme.primary.withValues(alpha: dark ? .36 : .22),
+                      widget.edition.brand.red,
+                    ),
+                    child: Center(
+                      child: Image.asset(
+                        'assets/brand/kp27-space.png',
+                        width: 68,
+                        height: 68,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _AccountSurface(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            strings.myKpLoginTitle,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.headlineSmall,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          strings.signInCredentials,
+                          textAlign: TextAlign.center,
+                          style: _secondaryText(theme),
+                        ),
+                        const SizedBox(height: 16),
+                        ..._notices(strings),
+                        _loginForm(strings, theme),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Center(
                   child: TextButton.icon(
                     key: const Key('my-kp-browser-website'),
-                    onPressed: _openWebsite,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: dark
+                          ? const Color(0xffc7e4ff)
+                          : const Color(0xff234e75),
+                    ),
+                    onPressed: () => _openInBrowser(_myKpWebsite),
                     icon: const Icon(Icons.open_in_new),
                     label: Text(
                       strings.signInBrowser,
@@ -446,43 +419,149 @@ class _MyKpScreenState extends State<MyKpScreen> {
                     ),
                   ),
                 ),
-              ),
-            )
-          else
-            const SliverPadding(padding: EdgeInsets.only(bottom: 28)),
-        ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _accountHeader(AppLocalizations strings, MyKp? account) {
+  Widget _loginForm(AppLocalizations strings, ThemeData theme) => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            controller: _email,
+            enabled: !_busy,
+            keyboardType: TextInputType.emailAddress,
+            inputFormatters: [_noEmoji],
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.username],
+            autocorrect: false,
+            decoration: InputDecoration(
+              labelText: strings.email,
+              errorMaxLines: 3,
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              filled: true,
+              fillColor: _paper(theme),
+              border: const OutlineInputBorder(),
+            ),
+            validator: (value) {
+              final email = value?.trim() ?? '';
+              if (email.isEmpty) return strings.enterEmail;
+              if (!_emailSyntax.hasMatch(email) || _emoji.hasMatch(email)) {
+                return strings.invalidSignInEmail;
+              }
+              return null;
+            },
+          ),
+          const SizedBox(height: 16),
+          TextFormField(
+            controller: _password,
+            enabled: !_busy,
+            obscureText: !_showPassword,
+            enableIMEPersonalizedLearning: false,
+            enableSuggestions: false,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.password],
+            onFieldSubmitted: (_) => _signIn(),
+            decoration: InputDecoration(
+              labelText: strings.password,
+              errorMaxLines: 3,
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              filled: true,
+              fillColor: _paper(theme),
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                tooltip: _showPassword
+                    ? strings.hidePassword
+                    : strings.showPassword,
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _showPassword = !_showPassword),
+                icon: Icon(
+                  _showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
+            ),
+            validator: (value) {
+              if (value == null || value.isEmpty) {
+                return strings.enterPassword;
+              }
+              return null;
+            },
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              key: const Key('my-kp-password-reset'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: () => _openInBrowser(_myKpPasswordReset),
+              child: Text(strings.myKpForgotPassword),
+            ),
+          ),
+          const SizedBox(height: 4),
+          FilledButton(
+            key: const Key('my-kp-sign-in'),
+            onPressed: _busy ? null : _signIn,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            child: _signingIn
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(strings.accountSigningIn)),
+                    ],
+                  )
+                : Text(strings.myKpLoginAction),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _accountHeader(AppLocalizations strings) {
     final brand = widget.edition.brand;
-    if (account == null) {
-      return ConferencePageHeader(title: strings.signIn, brand: brand);
-    }
     return ConferencePageHeader(
       brand: brand,
       title: strings.myKp,
       stackTrailing: MediaQuery.textScalerOf(context).scale(14) >= 20,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Flexible(
-            child: ConferenceUpdateStamp(
-              updatedAt: _lastUpdatedAt,
-              edition: widget.edition,
-              color: brand.white,
+      trailing: _account == null
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Flexible(
+                  child: ConferenceUpdateStamp(
+                    updatedAt: _lastUpdatedAt,
+                    edition: widget.edition,
+                    color: brand.white,
+                  ),
+                ),
+                IconButton(
+                  tooltip: strings.refreshAccount,
+                  onPressed: _busy ? null : _refresh,
+                  style: IconButton.styleFrom(foregroundColor: brand.white),
+                  icon: const Icon(Icons.refresh),
+                ),
+              ],
             ),
-          ),
-          IconButton(
-            tooltip: strings.refreshAccount,
-            onPressed: _busy ? null : _refresh,
-            style: IconButton.styleFrom(foregroundColor: brand.white),
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
     );
   }
 
@@ -650,6 +729,50 @@ class _MyKpScreenState extends State<MyKpScreen> {
       ),
     );
   }
+}
+
+/// A decorative vector star chart, kept outside the opaque login surface.
+class _LoginOrbit extends CustomPainter {
+  const _LoginOrbit(this.line, this.accent);
+
+  final Color line;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.16);
+    final stroke = Paint()
+      ..color = line
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final (width, height) in [(0.56, 32.0), (0.82, 48.0)]) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: size.width * width,
+          height: height,
+        ),
+        stroke,
+      );
+    }
+    canvas.drawCircle(
+      Offset(size.width * .32, -15),
+      2.7,
+      Paint()..color = accent,
+    );
+    final stars = Paint()..color = line;
+    canvas.drawCircle(Offset(-size.width * .40, -21), 1.8, stars);
+    canvas.drawCircle(Offset(size.width * .43, 6), 1.5, stars);
+    canvas.drawCircle(Offset(-size.width * .22, 24), 1.6, stars);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LoginOrbit oldDelegate) =>
+      line != oldDelegate.line || accent != oldDelegate.accent;
 }
 
 Color _paper(ThemeData theme) => theme.brightness == Brightness.dark

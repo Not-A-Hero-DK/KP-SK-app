@@ -133,7 +133,8 @@ void main() {
 
     await checkTab('Program', 'Program');
     expect(tester.getTopLeft(inHeader('Last updated')).dy, todayTitle.dy);
-    await checkTab('My KP', 'Sign in');
+    await checkTab('My KP', 'My KP');
+    expect(find.text('MyKP Login'), findsOneWidget);
     await checkTab('Book', 'Conference Book');
     expect(inHeader('Digital edition'), findsNothing);
     expect(inHeader('EPUB preview'), findsNothing);
