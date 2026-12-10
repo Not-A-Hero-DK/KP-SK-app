@@ -13,12 +13,17 @@ class TodayAnnouncement {
     required this.title,
     required this.body,
     this.expiresAt,
+    this.translations = const {},
   });
 
   final String id;
   final String title;
   final String body;
   final DateTime? expiresAt;
+  final Map<String, ({String title, String body})> translations;
+
+  String titleFor(String language) => translations[language]?.title ?? title;
+  String bodyFor(String language) => translations[language]?.body ?? body;
 }
 
 abstract interface class TodayAnnouncementCache {
@@ -47,7 +52,8 @@ class TodayAnnouncementsController
     extends ValueNotifier<List<TodayAnnouncement>>
     with WidgetsBindingObserver {
   TodayAnnouncementsController({
-    required this.endpoint,
+    this.endpoint,
+    this.loadRemoteConfig,
     required this.cache,
     required this.client,
     this.clock = DateTime.now,
@@ -57,7 +63,8 @@ class TodayAnnouncementsController
   static const _timeout = Duration(seconds: 10);
   static final _idPattern = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$');
 
-  final Uri endpoint;
+  final Uri? endpoint;
+  final Future<String?> Function()? loadRemoteConfig;
   final TodayAnnouncementCache cache;
   final http.Client client;
   final DateTime Function() clock;
@@ -103,9 +110,22 @@ class TodayAnnouncementsController
     }
     if (_disposed) return;
     _showActive();
+    if (loadRemoteConfig case final load?) {
+      try {
+        final raw = await load().timeout(_timeout);
+        if (raw != null && raw.isNotEmpty) {
+          await _accept(raw);
+          return;
+        }
+      } catch (_) {
+        // Fall back to the existing endpoint / last-valid cache.
+      }
+    }
+    final url = endpoint;
+    if (url == null || _disposed) return;
     try {
       final response = await client
-          .send(http.Request('GET', endpoint))
+          .send(http.Request('GET', url))
           .timeout(_timeout);
       if (response.statusCode != 200) {
         // Cancel the response body instead of retaining a failed connection.
@@ -113,14 +133,21 @@ class TodayAnnouncementsController
         return;
       }
       final bytes = await _boundedBody(response.stream).timeout(_timeout);
-      final raw = utf8.decode(bytes);
-      final updated = _decode(raw);
-      if (_disposed) return;
-      _items = updated;
-      _showActive();
-      await cache.write(raw);
+      await _accept(utf8.decode(bytes));
     } catch (_) {
       // Keep the last valid announcements when offline or when a draft is invalid.
+    }
+  }
+
+  Future<void> _accept(String raw) async {
+    final updated = _decode(raw);
+    if (_disposed) return;
+    _items = updated;
+    _showActive();
+    try {
+      await cache.write(raw);
+    } catch (_) {
+      // The current list still works if disk storage is unavailable.
     }
   }
 
@@ -177,9 +204,32 @@ class TodayAnnouncementsController
             title: title.trim(),
             body: body.trim(),
             expiresAt: expiry,
+            translations: _translations(entry['translations']),
           );
         })
         .toList(growable: false);
+  }
+
+  static Map<String, ({String title, String body})> _translations(Object? raw) {
+    if (raw == null) return const {};
+    if (raw is! Map<String, dynamic> || raw.length > 12) {
+      throw const FormatException('Invalid announcement translations.');
+    }
+    final result = <String, ({String title, String body})>{};
+    for (final entry in raw.entries) {
+      if (entry.value
+          case {'title': final String title, 'body': final String body}
+          when RegExp(r'^[a-z]{2,3}$').hasMatch(entry.key) &&
+              title.trim().isNotEmpty &&
+              title.length <= 120 &&
+              body.trim().isNotEmpty &&
+              body.length <= 1200) {
+        result[entry.key] = (title: title.trim(), body: body.trim());
+      } else {
+        throw const FormatException('Invalid translated news fields.');
+      }
+    }
+    return Map.unmodifiable(result);
   }
 
   void _showActive() {

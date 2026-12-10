@@ -20,6 +20,30 @@ class MemoryCache implements TodayAnnouncementCache {
 }
 
 void main() {
+  test('Remote Config takes priority and supports localized records offline', () async {
+    final cache = MemoryCache();
+    var online = true;
+    final controller = TodayAnnouncementsController(
+      cache: cache,
+      clock: () => DateTime.utc(2027, 3, 4, 14),
+      loadRemoteConfig: () async {
+        if (!online) throw StateError('offline');
+        return '{"version":1,"announcements":[{"id":"kp27-app-note-v1","title":"A note","body":"Welcome",'
+            '"translations":{"da":{"title":"En besked","body":"Velkommen"}}}]}';
+      },
+      client: MockClient(
+        (_) async => throw StateError('Unexpected HTTP request'),
+      ),
+    );
+    addTearDown(controller.dispose);
+    await controller.refresh();
+    expect(controller.value.single.titleFor('da'), 'En besked');
+    expect(controller.value.single.bodyFor('sv'), 'Welcome');
+    online = false;
+    await controller.refresh();
+    expect(controller.value.single.title, 'A note');
+    expect(cache.content, contains('kp27-app-note-v1'));
+  });
   test('only HTTPS endpoints and debug loopback are accepted', () {
     expect(
       todayAnnouncementsEndpoint('https://example.com/kp/news.json'),

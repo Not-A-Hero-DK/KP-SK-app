@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/kp_remote_config.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'book_catalog.dart';
 import 'book_catalog_cache.dart';
@@ -27,25 +27,10 @@ BookCatalogRepository _configuredRepository() {
           .toString()
           .substring(0, 20),
     ),
-    loadRemoteConfig: Firebase.apps.isEmpty ? null : _loadFirebaseCatalogue,
+    loadRemoteConfig: Firebase.apps.isEmpty
+        ? null
+        : () => loadKpRemoteConfig('kp_book_catalog'),
   );
-}
-
-Future<String?> _loadFirebaseCatalogue() async {
-  final remote = FirebaseRemoteConfig.instance;
-  await remote.setConfigSettings(
-    RemoteConfigSettings(
-      fetchTimeout: const Duration(seconds: 8),
-      minimumFetchInterval: const Duration(minutes: 15),
-    ),
-  );
-  try {
-    await remote.fetchAndActivate();
-  } catch (_) {
-    await remote.activate();
-  }
-  final value = remote.getString('kp_book_catalog');
-  return value.isEmpty ? null : value;
 }
 
 class BookCatalogScreen extends StatefulWidget {

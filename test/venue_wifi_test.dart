@@ -12,7 +12,7 @@ const _wifiQuestion = 'How do I connect to Wi-Fi?';
 
 void main() {
   testWidgets(
-    'bundled Wi-Fi appears with welcome or news; dismissal persists, not in FAQ',
+    'Today shows one news card; Wi-Fi dismissal persists independently of the FAQ',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(380, 950));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -35,9 +35,16 @@ void main() {
       final wifiCard = find.byKey(_wifiCardKey);
       final wifiBody = find.textContaining('VIC-GUEST');
       expect(find.text('Thanks for using the app!'), findsOneWidget);
-      expect(wifiCard, findsOneWidget);
+      expect(wifiCard, findsNothing);
+      expect(find.byKey(const ValueKey('today-news-dot-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('today-news-dot-1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('today-news-next')));
+      await tester.pumpAndSettle();
+      expect(find.text('Thanks for using the app!'), findsNothing);
       expect(find.descendant(of: wifiCard, matching: wifiBody), findsOneWidget);
       _expectWifiDetails(tester, wifiBody);
+      await tester.tap(find.byKey(const Key('today-news-previous')));
+      await tester.pumpAndSettle();
 
       const notice = TodayAnnouncement(
         id: 'friday-update',
@@ -46,15 +53,28 @@ void main() {
       );
       announcements.value = [notice];
       await tester.pumpAndSettle();
-      expect(find.text(notice.title), findsOneWidget);
+      expect(find.text('Thanks for using the app!'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('today-news-next')));
+      await tester.pumpAndSettle();
       expect(wifiCard, findsOneWidget);
+      expect(find.byKey(const ValueKey('today-news-dot-2')), findsOneWidget);
       final dismiss = find.byKey(_wifiDismissKey);
       await tester.ensureVisible(dismiss);
       await tester.tap(dismiss);
       await tester.pumpAndSettle();
       expect(wifiCard, findsNothing);
-      expect(find.text(notice.title), findsOneWidget);
+      expect(find.byKey(const ValueKey('today-news-dot-2')), findsNothing);
+      expect(find.text('Thanks for using the app!'), findsOneWidget);
       expect(preferences.data['dismissedTodayNewsIds'], [_wifiDismissId]);
+      const revisedWifi = TodayAnnouncement(
+        id: 'kp27-venue-wifi-v1',
+        title: 'Updated venue Wi-Fi',
+        body: 'Same card, updated wording.',
+      );
+      announcements.value = [notice, revisedWifi];
+      await tester.pumpAndSettle();
+      expect(find.text(revisedWifi.title), findsNothing);
+      expect(find.byKey(const ValueKey('today-news-dot-2')), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await start();

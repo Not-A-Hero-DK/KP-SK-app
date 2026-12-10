@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/conference_page_header.dart';
@@ -46,6 +46,7 @@ typedef _Slot = ({Activity activity, ProgrammeSession session});
 class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   bool _suspended = false;
   Timer? _timer;
+  String? _selectedNewsId;
 
   @override
   void initState() {
@@ -206,17 +207,59 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       clock.format(followingLocalHour.subtract(const Duration(minutes: 1))),
     ].join('–');
 
-    final currentAnnouncement = widget.announcements
-        .where((item) => !widget.dismissedNewsIds.contains('feed:${item.id}'))
-        .firstOrNull;
     final welcomeId = 'welcome:kp-${edition.year}:v1';
     final wifiId = 'venue-wifi:kp-${edition.year}:v1';
-    final newsId = currentAnnouncement != null
-        ? 'feed:${currentAnnouncement.id}'
-        : widget.onAboutApp != null &&
-              !widget.dismissedNewsIds.contains(welcomeId)
-        ? welcomeId
-        : null;
+    final remoteWelcomeId = 'kp${edition.year % 100}-app-note-v1';
+    final remoteWifiId = 'kp${edition.year % 100}-venue-wifi-v1';
+    final language = Localizations.localeOf(context).languageCode;
+    final remoteWelcome = widget.announcements
+        .where((item) => item.id == remoteWelcomeId)
+        .firstOrNull;
+    final remoteWifi = widget.announcements
+        .where((item) => item.id == remoteWifiId)
+        .firstOrNull;
+    final news = [
+      for (final item in widget.announcements)
+        if (item.id != remoteWelcomeId && item.id != remoteWifiId)
+          (
+            id: 'feed:${item.id}',
+            label: strings.todayNewsLabel,
+            title: item.titleFor(language),
+            body: item.bodyFor(language),
+          ),
+      if (widget.onAboutApp != null || remoteWelcome != null)
+        (
+          id: welcomeId,
+          label: strings.todayWelcomeLabel,
+          title: remoteWelcome?.titleFor(language) ?? strings.todayWelcomeTitle,
+          body: remoteWelcome?.bodyFor(language) ?? strings.todayWelcomeBody,
+        ),
+      if (edition.year == 2027)
+        (
+          id: wifiId,
+          label: strings.todayNewsLabel,
+          title: remoteWifi?.titleFor(language) ?? strings.venueWifiTitle,
+          body: remoteWifi?.bodyFor(language) ?? venueWifiDetails(strings),
+        ),
+    ].where((item) => !widget.dismissedNewsIds.contains(item.id)).toList();
+    final index = news.indexWhere((item) => item.id == _selectedNewsId);
+    final selected = index < 0 ? 0 : index;
+    final item = news.isEmpty ? null : news[selected];
+    void move(int delta) {
+      final next = selected + delta;
+      if (next >= 0 && next < news.length) {
+        setState(() => _selectedNewsId = news[next].id);
+      }
+    }
+
+    void dismiss(String id) {
+      // Prefer the next card at this position, or the preceding one at the end.
+      final remaining = news.where((item) => item.id != id).toList();
+      _selectedNewsId = selected == 0 || remaining.isEmpty
+          ? null
+          : remaining[selected.clamp(0, remaining.length - 1)].id;
+      widget.onDismissNews?.call(id);
+    }
 
     return ListView(
       key: const Key('today-scroll'),
@@ -241,43 +284,49 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (newsId != null) ...[
-                TodayNewsCard(
-                  key: ValueKey(newsId),
-                  brand: edition.brand,
-                  label: currentAnnouncement == null
-                      ? strings.todayWelcomeLabel
-                      : strings.todayNewsLabel,
-                  title:
-                      currentAnnouncement?.title ?? strings.todayWelcomeTitle,
-                  body: currentAnnouncement?.body ?? strings.todayWelcomeBody,
-                  closeLabel: strings.todayDismissNews,
-                  onDismiss: widget.onDismissNews == null
+              if (item != null) ...[
+                GestureDetector(
+                  onHorizontalDragEnd: news.length < 2
                       ? null
-                      : () => widget.onDismissNews!(newsId),
-                  actionLabel: currentAnnouncement == null
-                      ? strings.guideAbout
-                      : null,
-                  onAction: currentAnnouncement == null
-                      ? widget.onAboutApp
-                      : null,
-                ),
-                const SizedBox(height: 20),
-              ],
-              if (edition.year == 2027 &&
-                  !widget.dismissedNewsIds.contains(wifiId)) ...[
-                TodayNewsCard(
-                  key: ValueKey(wifiId),
-                  brand: edition.brand,
-                  icon: Icons.wifi,
-                  label: strings.todayNewsLabel,
-                  title: strings.venueWifiTitle,
-                  body: venueWifiDetails(strings),
-                  closeLabel: strings.venueWifiDismiss,
-                  dismissKey: const Key('today-dismiss-wifi'),
-                  onDismiss: widget.onDismissNews == null
-                      ? null
-                      : () => widget.onDismissNews!(wifiId),
+                      : (details) {
+                          final velocity = details.primaryVelocity ?? 0;
+                          if (velocity.abs() > 100) {
+                            final ltr =
+                                Directionality.of(context) == TextDirection.ltr;
+                            move((velocity < 0) == ltr ? 1 : -1);
+                          }
+                        },
+                  child: TodayNewsCard(
+                    key: ValueKey(item.id),
+                    brand: edition.brand,
+                    icon: item.id == wifiId
+                        ? Icons.wifi
+                        : Icons.rocket_launch_outlined,
+                    label: item.label,
+                    title: item.title,
+                    body: item.body,
+                    closeLabel: item.id == wifiId
+                        ? strings.venueWifiDismiss
+                        : strings.todayDismissNews,
+                    dismissKey: Key(
+                      item.id == wifiId
+                          ? 'today-dismiss-wifi'
+                          : 'today-dismiss-news',
+                    ),
+                    onDismiss: widget.onDismissNews == null
+                        ? null
+                        : () => dismiss(item.id),
+                    actionLabel: item.id == welcomeId
+                        ? strings.guideAbout
+                        : null,
+                    onAction: item.id == welcomeId ? widget.onAboutApp : null,
+                    navigation: _NewsNavigation(
+                      index: selected,
+                      count: news.length,
+                      previous: selected > 0 ? () => move(-1) : null,
+                      next: selected + 1 < news.length ? () => move(1) : null,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 20),
               ],
@@ -510,6 +559,75 @@ class _TodayNotice extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _NewsNavigation extends StatelessWidget {
+  const _NewsNavigation({
+    required this.index,
+    required this.count,
+    this.previous,
+    this.next,
+  });
+
+  final int index, count;
+  final VoidCallback? previous, next;
+
+  @override
+  Widget build(BuildContext context) {
+    final material = MaterialLocalizations.of(context);
+    final color = Theme.of(context).colorScheme.onSurface;
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    return Row(
+      key: const Key('today-news-navigation'),
+      children: [
+        if (count > 1)
+          IconButton(
+            key: const Key('today-news-previous'),
+            tooltip: material.previousPageTooltip,
+            onPressed: previous,
+            icon: Icon(
+              ltr ? Icons.chevron_left : Icons.chevron_right,
+              color: previous == null ? null : color,
+            ),
+          ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            label: '${index + 1} / $count',
+            child: ExcludeSemantics(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Container(
+                      key: ValueKey('today-news-dot-$i'),
+                      width: i == index ? 16 : 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: i == index ? color : color.withValues(alpha: .4),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (count > 1)
+          IconButton(
+            key: const Key('today-news-next'),
+            tooltip: material.nextPageTooltip,
+            onPressed: next,
+            icon: Icon(
+              ltr ? Icons.chevron_right : Icons.chevron_left,
+              color: next == null ? null : color,
+            ),
+          ),
+      ],
     );
   }
 }

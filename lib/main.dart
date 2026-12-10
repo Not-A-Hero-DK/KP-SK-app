@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 
 import 'app/conference_app.dart';
+import 'app/kp_remote_config.dart';
 import 'features/backend/create_conference_api.dart'
     if (dart.library.io) 'features/backend/create_conference_api_io.dart'
     if (dart.library.js_interop) 'features/backend/create_conference_api_web.dart';
@@ -33,39 +34,52 @@ Future<void> main() async {
   final newsEndpoint = todayAnnouncementsEndpoint(
     const String.fromEnvironment('KP_TODAY_NEWS_URL'),
   );
-  final todayAnnouncements = newsEndpoint == null
-      ? null
-      : TodayAnnouncementsController(
-          endpoint: newsEndpoint,
-          cache: createTodayAnnouncementCache(newsEndpoint),
-          client: http.Client(),
-        );
-  todayAnnouncements?.start();
-  // Web push needs service-worker/VAPID setup, and iOS needs APNs.
   final android = !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  PushNotificationsController? pushNotifications;
-  if (kIsWeb || android) {
+  final ios = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+  if (kIsWeb || android || ios) {
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
-      if (android) {
-        FirebaseMessaging.onBackgroundMessage(saveFirebaseBackgroundUpdate);
-        pushNotifications = PushNotificationsController(
-          FirebasePushUpdates(FirebaseMessaging.instance),
-          inbox: createPushInboxStore(),
-        );
-        unawaited(pushNotifications.start());
-        if (todayAnnouncements != null) {
-          FirebaseMessaging.onMessage.listen((message) {
-            if (message.data['news_id'] is String) {
-              unawaited(todayAnnouncements.refresh());
-            }
-          });
-        }
+    } on FirebaseException {
+      // A Firebase failure must not block the bundled guide.
+    }
+  }
+  final firebaseReady = Firebase.apps.isNotEmpty;
+  final todayAnnouncements = firebaseReady || newsEndpoint != null
+      ? TodayAnnouncementsController(
+          endpoint: newsEndpoint,
+          loadRemoteConfig: firebaseReady
+              ? () => loadKpRemoteConfig('kp_today_announcements')
+              : null,
+          cache: createTodayAnnouncementCache(
+            newsEndpoint ??
+                Uri.https('remote-config.invalid', '/kp_today_announcements'),
+          ),
+          client: http.Client(),
+        )
+      : null;
+  todayAnnouncements?.start();
+
+  // Web push needs service-worker/VAPID setup, and iOS needs APNs.
+  PushNotificationsController? pushNotifications;
+  if (android && firebaseReady) {
+    try {
+      FirebaseMessaging.onBackgroundMessage(saveFirebaseBackgroundUpdate);
+      pushNotifications = PushNotificationsController(
+        FirebasePushUpdates(FirebaseMessaging.instance),
+        inbox: createPushInboxStore(),
+      );
+      unawaited(pushNotifications.start());
+      if (todayAnnouncements != null) {
+        FirebaseMessaging.onMessage.listen((message) {
+          if (message.data['news_id'] is String) {
+            unawaited(todayAnnouncements.refresh());
+          }
+        });
       }
     } on FirebaseException {
-      // Notifications are optional; initialization failure must not block the guide.
+      // Push is optional; the local content and Remote Config can still work.
     }
   }
 

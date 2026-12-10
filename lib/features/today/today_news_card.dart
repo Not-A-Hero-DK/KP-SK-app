@@ -15,6 +15,7 @@ class TodayNewsCard extends StatelessWidget {
     this.onDismiss,
     this.actionLabel,
     this.onAction,
+    this.navigation,
   });
 
   final ConferenceBrand brand;
@@ -23,6 +24,7 @@ class TodayNewsCard extends StatelessWidget {
   final String label, title, body, closeLabel;
   final VoidCallback? onDismiss, onAction;
   final String? actionLabel;
+  final Widget? navigation;
 
   @override
   Widget build(BuildContext context) {
@@ -165,6 +167,10 @@ class TodayNewsCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (navigation case final controls?) ...[
+                    const SizedBox(height: 4),
+                    controls,
+                  ],
                 ],
               ),
             ),
