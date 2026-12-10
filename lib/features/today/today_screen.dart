@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderStack;
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
@@ -662,9 +663,10 @@ class _TodayNewsCarouselState extends State<_TodayNewsCarousel>
               final position = reducedMotion ? 0.0 : _position.value;
               final delta = position.sign.toInt();
               return ClipRect(
-                child: Stack(
+                key: const Key('today-news-viewport'),
+                child: _NewsCardTrack(
+                  progress: position.abs(),
                   children: [
-                    // The current card sets the height until the swipe ends.
                     FractionalTranslation(
                       translation: Offset(-position * direction, 0),
                       child: widget.buildCard(
@@ -693,6 +695,54 @@ class _TodayNewsCarouselState extends State<_TodayNewsCarousel>
           ),
         );
       },
+    );
+  }
+}
+
+/// Both cards keep their natural height; the clipped viewport interpolates
+/// between them using the same progress as the horizontal movement.
+class _NewsCardTrack extends Stack {
+  const _NewsCardTrack({required this.progress, required super.children})
+    : super(alignment: Alignment.topLeft, clipBehavior: Clip.none);
+
+  final double progress;
+
+  @override
+  _RenderNewsCardTrack createRenderObject(BuildContext context) =>
+      _RenderNewsCardTrack(progress);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderNewsCardTrack renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.progress = progress;
+  }
+}
+
+class _RenderNewsCardTrack extends RenderStack {
+  _RenderNewsCardTrack(this._progress)
+    : super(alignment: Alignment.topLeft, clipBehavior: Clip.none);
+
+  double _progress;
+
+  set progress(double value) {
+    if (_progress == value) return;
+    _progress = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    // The incoming card is positioned with an explicit width and top, so its
+    // natural height and the children's offsets don't depend on the clip.
+    super.performLayout();
+    if (childCount < 2) return;
+    final from = size.height;
+    final to = lastChild!.size.height;
+    size = constraints.constrain(
+      Size(size.width, from + (to - from) * _progress),
     );
   }
 }

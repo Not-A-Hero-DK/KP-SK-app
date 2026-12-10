@@ -44,6 +44,21 @@ void main() {
     final wifi = find.byKey(_wifiCardKey);
     final start = tester.getTopLeft(welcome);
     final size = tester.getSize(welcome);
+    final viewport = find.byKey(const Key('today-news-viewport'));
+    double height() => tester.getSize(viewport).height;
+    void expectInterpolatedHeight(Finder from, Finder to, double restingX) {
+      final progress =
+          (tester.getTopLeft(from).dx - restingX).abs() / size.width;
+      final fromHeight = tester.getSize(from).height;
+      final toHeight = tester.getSize(to).height;
+      expect(fromHeight, isNot(toHeight));
+      expect(progress, allOf(greaterThan(0), lessThan(1)));
+      expect(
+        height(),
+        closeTo(fromHeight + (toHeight - fromHeight) * progress, .01),
+      );
+    }
+
     final gesture = await tester.startGesture(tester.getCenter(welcome));
     await gesture.moveBy(const Offset(-24, 0));
     await gesture.moveBy(const Offset(-105, 0));
@@ -54,10 +69,12 @@ void main() {
     expect(tester.getTopLeft(welcome).dy, start.dy);
     expect(tester.getTopLeft(wifi).dy, start.dy);
     expect(tester.getSize(welcome), size);
+    expectInterpolatedHeight(welcome, wifi, start.dx);
     await gesture.up();
     await tester.pumpAndSettle();
     expect(welcome, findsNothing);
     expect(tester.getTopLeft(wifi), start);
+    expect(height(), tester.getSize(wifi).height);
 
     final reverse = await tester.startGesture(tester.getCenter(wifi));
     await reverse.moveBy(const Offset(24, 0));
@@ -65,10 +82,13 @@ void main() {
     await tester.pump();
     expect(tester.getTopLeft(wifi).dx, greaterThan(start.dx + 90));
     expect(tester.getTopLeft(welcome).dx, lessThan(start.dx));
+    expectInterpolatedHeight(wifi, welcome, start.dx);
     await reverse.up();
     await tester.pumpAndSettle();
     expect(wifi, findsNothing);
     expect(tester.getTopLeft(welcome), start);
+    expect(height(), size.height);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets(
