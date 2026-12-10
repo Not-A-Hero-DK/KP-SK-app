@@ -9,6 +9,7 @@ import '../programme/programme.dart';
 import '../venue/venue_maps_screen.dart';
 import 'archive_pdf_download.dart';
 import 'book_updates.dart';
+import 'book_cover_cache.dart';
 
 class OfflineDownloadsScreen extends StatefulWidget {
   const OfflineDownloadsScreen({
@@ -17,6 +18,7 @@ class OfflineDownloadsScreen extends StatefulWidget {
     this.onRemoved,
     this.programme,
     this.archiveDownloads,
+    this.covers,
     this.showDeviceResources = true,
     this.edition = ConferenceEdition.kp2027,
   });
@@ -25,6 +27,7 @@ class OfflineDownloadsScreen extends StatefulWidget {
   final VoidCallback? onRemoved;
   final ProgrammeController? programme;
   final ArchivePdfDownloads? archiveDownloads;
+  final BookCoverCache? covers;
   final bool showDeviceResources;
   final ConferenceEdition edition;
 
@@ -37,6 +40,9 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
   late Future<List<BookDownload>> _downloads = _load();
   late Future<List<SavedArchivePdf>> _pdfDownloads = _loadPdf();
   bool _removing = false;
+  late final _covers = widget.covers ?? bookCoverCache;
+  late Future<int> _coverUsage = _covers.usage();
+  bool _clearingCovers = false;
   AssetBundle? _bundle;
   Future<Set<VenueFloor>>? _floors;
 
@@ -109,6 +115,78 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
       if (mounted) setState(() => _removing = false);
     }
   }
+
+  Future<void> _clearCovers() async {
+    if (_clearingCovers) return;
+    final s = AppLocalizations.of(context)!;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(s.offlineClearBookCovers),
+        content: Text(s.offlineClearBookCoversPrompt),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: Text(MaterialLocalizations.of(dialog).cancelButtonLabel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(s.offlineClearBookCovers),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || _clearingCovers) return;
+    setState(() => _clearingCovers = true);
+    try {
+      await _covers.clear();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.offlineDownloadsDeleteFailed)));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _clearingCovers = false;
+          _coverUsage = _covers.usage();
+        });
+      }
+    }
+  }
+
+  Widget _coverStorage(BuildContext context, AppLocalizations s) =>
+      FutureBuilder<int>(
+        future: _coverUsage,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return ListTile(
+              leading: const Icon(Icons.image_outlined),
+              title: Text(s.offlineBookCovers),
+              subtitle: Text(s.offlineDownloadsError),
+              trailing: TextButton(
+                onPressed: () => setState(() => _coverUsage = _covers.usage()),
+                child: Text(s.retry),
+              ),
+            );
+          }
+          final bytes = snapshot.data;
+          return ListTile(
+            leading: const Icon(Icons.image_outlined),
+            title: Text(s.offlineBookCovers),
+            subtitle: bytes == null ? null : Text(_fileSize(context, bytes)),
+            trailing: IconButton(
+              tooltip: s.offlineClearBookCovers,
+              onPressed: bytes == null || bytes <= 0 || _clearingCovers
+                  ? null
+                  : _clearCovers,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          );
+        },
+      );
 
   String _fileSize(BuildContext context, int bytes) {
     final language = Localizations.localeOf(context).languageCode;
@@ -337,6 +415,7 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
                         ],
                         if (widget.showDeviceResources) ...[
                           const SizedBox(height: 16),
+                          if (!kIsWeb) Card(child: _coverStorage(context, s)),
                           _offlineStatus(context, s),
                         ],
                       ],

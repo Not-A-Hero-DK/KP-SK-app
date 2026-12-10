@@ -585,6 +585,7 @@ class _ConferenceShellState extends State<_ConferenceShell> {
                     if (_bookOpened)
                       BookScreen(
                         key: ValueKey(widget.bookDownloadGeneration),
+                        active: _destination == _Destination.book,
                         updates: widget.bookUpdates,
                         allowMobileDownloads: widget.allowMobileDownloads,
                       )

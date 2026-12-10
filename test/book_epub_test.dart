@@ -7,6 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:kp_sk_app/app/edition.dart';
+import 'package:kp_sk_app/features/book/book_cover_cache.dart';
+import 'package:kp_sk_app/features/book/book_cover_store_stub.dart';
 import 'package:kp_sk_app/features/book/book_download_policy.dart';
 import 'package:kp_sk_app/features/book/book_reading_store.dart';
 import 'package:kp_sk_app/features/book/book_screen.dart';
@@ -146,10 +148,10 @@ void main() {
         });
         addTearDown(client.close);
 
-        Future<void> waitForText(String value) async {
+        Future<void> waitFor(Finder finder) async {
           for (
             var attempt = 0;
-            attempt < 30 && find.text(value).evaluate().isEmpty;
+            attempt < 30 && finder.evaluate().isEmpty;
             attempt++
           ) {
             await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -172,16 +174,25 @@ void main() {
               ),
             ),
           );
-          await waitForText('Check for updates');
+          await waitFor(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton &&
+                  widget.tooltip == 'Refresh archive' &&
+                  widget.onPressed != null,
+            ),
+          );
         });
         expect(find.text('Read offline'), findsNothing);
         expect(bookRequests, 0);
-        final check = find.text('Check for updates');
+        expect(find.text('Check for updates'), findsNothing);
+        final check = find.byTooltip('Refresh archive');
+        expect(check, findsOneWidget);
         await tester.ensureVisible(check);
         await tester.runAsync(() async {
           await tester.tap(check);
           await tester.pump();
-          await waitForText('Edition v1 available');
+          await waitFor(find.text('Edition v1 available'));
         });
         await tester.pumpAndSettle();
         final update = find.text('Download');
@@ -232,7 +243,7 @@ void main() {
         await tester.runAsync(() async {
           await tester.tap(ask ? find.text('Download once') : update);
           await tester.pump();
-          await waitForText('Saved for offline reading.');
+          await waitFor(find.text('Saved for offline reading.'));
         });
         await tester.pumpAndSettle();
         expect(warning, findsNothing);
@@ -255,15 +266,22 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.runAsync(() async {
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: [Locale('en')],
-          home: Scaffold(body: BookScreen()),
+          supportedLocales: const [Locale('en')],
+          home: Scaffold(
+            body: BookScreen(
+              covers: BookCoverCache(store: createBookCoverStore()),
+              checkDownloadConnection: () async =>
+                  BookDownloadConnection.offline,
+            ),
+          ),
         ),
       );
       for (
         var attempt = 0;
-        attempt < 30 && find.text('Not yet published').evaluate().isEmpty;
+        attempt < 30 &&
+            find.text('2027 · Not yet published').evaluate().isEmpty;
         attempt++
       ) {
         await Future<void>.delayed(const Duration(milliseconds: 25));
@@ -275,22 +293,37 @@ void main() {
       find.textContaining('not published', findRichText: true),
       findsNothing,
     );
-    expect(find.text('Not yet published'), findsOneWidget);
+    expect(find.text('2027 · Not yet published'), findsOneWidget);
     expect(find.text('Read offline'), findsNothing);
     expect(find.widgetWithText(OutlinedButton, 'Book archive'), findsNothing);
     final firstBook = find.byKey(
+      const ValueKey('catalog-book-kp-2027-kp-book-of-2027'),
+    );
+    final secondBook = find.byKey(
       const ValueKey('catalog-book-kp-2026-seasons-of-larp'),
     );
     expect(firstBook.hitTestable(), findsOneWidget);
-    expect(tester.getSize(firstBook).height, greaterThan(110));
+    expect(secondBook.hitTestable(), findsOneWidget);
+    expect(tester.getSize(firstBook).width, tester.getSize(secondBook).width);
+    expect(tester.getTopLeft(firstBook).dy, tester.getTopLeft(secondBook).dy);
+    expect(
+      tester.getTopLeft(firstBook).dx,
+      lessThan(tester.getTopLeft(secondBook).dx),
+    );
     expect(find.byTooltip('Show list view'), findsOneWidget);
     await tester.tap(find.byTooltip('Show list view'));
     await tester.pumpAndSettle();
     expect(tester.getSize(firstBook).height, lessThanOrEqualTo(72));
-    final currentEdition = find.byKey(
-      const ValueKey('catalog-book-kp-2027-kp-book-of-2027'),
+    expect(tester.getSize(secondBook).height, lessThanOrEqualTo(72));
+    expect(tester.getSize(firstBook).width, tester.getSize(secondBook).width);
+    expect(
+      tester.getTopLeft(firstBook).dy,
+      lessThan(tester.getTopLeft(secondBook).dy),
     );
-    expect(tester.getSize(currentEdition).height, lessThanOrEqualTo(144));
+    expect(find.text('2027 · Not yet published'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show cover view'));
+    await tester.pump();
+    expect(tester.getTopLeft(firstBook).dy, tester.getTopLeft(secondBook).dy);
   });
 
   testWidgets('Book tab opens fixture contents and an offline chapter', (

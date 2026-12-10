@@ -130,13 +130,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Not yet published'), findsOneWidget);
+    expect(find.text('2027 · Not yet published'), findsOneWidget);
     expect(opened, isEmpty);
     await tester.tap(find.byKey(const ValueKey('catalog-book-archive')));
     await tester.pumpAndSettle();
     expect(find.textContaining('External source'), findsOneWidget);
     expect(opened, isEmpty);
-    expect(find.text('Download PDF'), findsNothing);
+    expect(find.text('Get Book'), findsNothing);
     await tester.tap(
       find.widgetWithText(OutlinedButton, 'Open source website'),
     );

@@ -61,7 +61,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('catalog-book-edition')));
       await tester.pumpAndSettle();
       expect(requests, 0);
-      await tester.tap(find.widgetWithText(FilledButton, 'Download PDF'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Get Book'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Download without Wi-Fi?'), findsOneWidget);
@@ -178,7 +178,7 @@ void main() {
     final save = find.text('Save to phone');
     await tester.tap(book);
     await tester.pumpAndSettle();
-    expect(find.text('Download PDF'), findsOneWidget);
+    expect(find.text('Get Book'), findsOneWidget);
     expect(save, findsNothing);
     expect(requests, 0);
     await tester.tap(exportFresh);
@@ -202,7 +202,7 @@ void main() {
     expect(find.text('PDF saved to your files.'), findsOneWidget);
     expect(await downloads.downloads(), isEmpty);
 
-    await tester.tap(find.text('Download PDF'));
+    await tester.tap(find.text('Get Book'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();

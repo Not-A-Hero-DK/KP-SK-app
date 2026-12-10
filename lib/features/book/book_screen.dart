@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'book_catalog_screen.dart';
+import 'book_cover_cache.dart';
 import 'book_download_policy.dart';
 import 'book_reading_store.dart';
 import 'book_updates.dart';
@@ -12,12 +13,16 @@ class BookScreen extends StatefulWidget {
   const BookScreen({
     super.key,
     this.readingStore,
+    this.active = true,
+    this.covers,
     this.updates,
     this.allowMobileDownloads = false,
     this.checkDownloadConnection = checkBookDownloadConnection,
   });
 
   final BookReadingStore? readingStore;
+  final bool active;
+  final BookCoverCache? covers;
   final BookUpdates? updates;
   final bool allowMobileDownloads;
   final Future<BookDownloadConnection> Function() checkDownloadConnection;
@@ -61,6 +66,11 @@ class _BookScreenState extends State<BookScreen> {
       // A missing or unreadable local preference does not block the EPUB.
     }
     return edition;
+  }
+
+  Future<void> _refreshEdition() async {
+    final edition = await _book;
+    if (mounted) await _check(edition?.revision ?? 0);
   }
 
   Future<void> _check(int currentRevision) async {
@@ -185,8 +195,12 @@ class _BookScreenState extends State<BookScreen> {
   @override
   Widget build(BuildContext context) => BookCatalogScreen(
     embedded: true,
+    active: widget.active,
+    covers: widget.covers,
     allowMobileDownloads: widget.allowMobileDownloads,
     checkDownloadConnection: widget.checkDownloadConnection,
+    refreshLegacyEdition: _updates == null ? null : _refreshEdition,
+    legacyEditionBusy: _busy,
     legacyEdition: _updates == null
         ? null
         : FutureBuilder<BookEdition?>(
@@ -262,7 +276,7 @@ class _BookScreenState extends State<BookScreen> {
               child: Text(strings.bookContents),
             ),
           ),
-          if (_updates != null) ...[
+          if (_busy || _available != null || _message != null) ...[
             const SizedBox(height: 10),
             _downloadControls(context, edition.revision),
           ],
@@ -279,13 +293,7 @@ class _BookScreenState extends State<BookScreen> {
       children: [
         if (_busy)
           LinearProgressIndicator(semanticsLabel: strings.bookChecking),
-        if (available == null)
-          TextButton.icon(
-            onPressed: _busy ? null : () => _check(revision),
-            icon: const Icon(Icons.refresh),
-            label: Text(strings.bookCheckUpdates),
-          )
-        else
+        if (available != null)
           _EdgeWrap(
             children: [
               Text(strings.bookRevisionAvailable(available.revision)),
