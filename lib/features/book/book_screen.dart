@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'book_catalog_screen.dart';
@@ -184,115 +183,26 @@ class _BookScreenState extends State<BookScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final strings = AppLocalizations.of(context)!;
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: ConferencePageHeader(title: strings.bookTitle),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
-            child: FutureBuilder<BookEdition?>(
-              future: _book,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting &&
-                    !snapshot.hasData) {
-                  return Text(strings.bookOpening);
-                }
-                final edition = snapshot.data;
-                return edition == null
-                    ? _unpublished(context, strings)
-                    : _libraryCard(context, edition);
-              },
-            ),
+  Widget build(BuildContext context) => BookCatalogScreen(
+    embedded: true,
+    allowMobileDownloads: widget.allowMobileDownloads,
+    checkDownloadConnection: widget.checkDownloadConnection,
+    legacyEdition: _updates == null
+        ? null
+        : FutureBuilder<BookEdition?>(
+            future: _book,
+            builder: (context, snapshot) {
+              final edition = snapshot.data;
+              if (edition != null) return _libraryCard(context, edition);
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const SizedBox.shrink();
+              }
+              // Keep the opt-in EPUB test/legacy feed usable without sending the
+              // main Book tab to a different archive screen.
+              return _downloadControls(context, 0);
+            },
           ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.library_books_outlined),
-                label: Text(strings.bookArchiveTitle),
-                onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
-                    builder: (context) => BookCatalogScreen(
-                      allowMobileDownloads: widget.allowMobileDownloads,
-                      checkDownloadConnection: widget.checkDownloadConnection,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _unpublished(BuildContext context, AppLocalizations strings) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return _BookPanel(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _EdgeWrap(
-            children: [
-              Text(
-                strings.bookEditionLabel,
-                style: _mono(theme, scheme.primary),
-              ),
-              if (_available == null) _BookBadge(text: strings.bookUnpublished),
-            ],
-          ),
-          const SizedBox(height: 18),
-          const Divider(height: 1),
-          const SizedBox(height: 16),
-          Semantics(
-            header: true,
-            child: Text(
-              strings.bookEditionTitle,
-              style: theme.textTheme.displayLarge,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            strings.bookEditionSummary,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 16),
-          const Divider(height: 1),
-          const SizedBox(height: 16),
-          Text(
-            strings.bookPending,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_updates != null)
-            _downloadControls(context, 0)
-          else
-            OutlinedButton.icon(
-              onPressed: null,
-              icon: const Icon(Icons.download_outlined),
-              label: Text(
-                strings.bookDownloadUnavailable,
-                textAlign: TextAlign.center,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  );
 
   Widget _libraryCard(BuildContext context, BookEdition edition) {
     final strings = AppLocalizations.of(context)!;
@@ -415,13 +325,9 @@ TextStyle _mono(ThemeData theme, Color color) =>
     StitchType.mono(theme.textTheme.labelMedium).copyWith(color: color);
 
 class _BookPanel extends StatelessWidget {
-  const _BookPanel({
-    required this.child,
-    this.padding = const EdgeInsets.all(16),
-  });
+  const _BookPanel({required this.child});
 
   final Widget child;
-  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -435,7 +341,7 @@ class _BookPanel extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: scheme.outlineVariant),
       ),
-      child: Padding(padding: padding, child: child),
+      child: Padding(padding: const EdgeInsets.all(16), child: child),
     );
   }
 }

@@ -10,6 +10,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let calendarExport = CalendarExport()
   private let taxiSms = TaxiSmsComposer()
+  private let bookPdfExport = BookPdfExport()
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -24,6 +25,11 @@ import UserNotifications
       name: "kp_sk/calendar", binaryMessenger: engineBridge.applicationRegistrar.messenger())
     calendarChannel.setMethodCallHandler { [calendarExport = self.calendarExport] call, result in
       calendarExport.handle(call, result: result)
+    }
+    let bookPdfChannel = FlutterMethodChannel(
+      name: "kp_sk/book_pdf", binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    bookPdfChannel.setMethodCallHandler { [bookPdfExport = self.bookPdfExport] call, result in
+      bookPdfExport.handle(call, result: result)
     }
     let smsChannel = FlutterMethodChannel(
       name: "kp_sk/taxi_sms", binaryMessenger: engineBridge.applicationRegistrar.messenger())
@@ -107,6 +113,65 @@ import UserNotifications
 
   private static var sessionStorageError: FlutterError {
     FlutterError(code: "session_storage", message: "Could not access the saved session.", details: nil)
+  }
+}
+
+private final class BookPdfExport: NSObject, UIDocumentPickerDelegate {
+  private var pending: FlutterResult?
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "save" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    guard let path = call.arguments as? String else { return fail(result) }
+    DispatchQueue.main.async {
+      let file = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+      let directory = file.deletingLastPathComponent()
+      let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+        .first?.resolvingSymlinksInPath()
+      let scene = UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .first { $0.activationState == .foregroundActive }
+      var host = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
+      while let presented = host?.presentedViewController, !presented.isBeingDismissed {
+        host = presented
+      }
+      guard self.pending == nil, directory.deletingLastPathComponent().path == cache?.path,
+        directory.lastPathComponent.hasPrefix("kp-pdf-export-"),
+        file.pathExtension == "pdf", FileManager.default.isReadableFile(atPath: file.path),
+        let presenter = host, presenter.viewIfLoaded?.window != nil
+      else { return self.fail(result) }
+      let picker: UIDocumentPickerViewController
+      if #available(iOS 14.0, *) {
+        picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+      } else {
+        picker = UIDocumentPickerViewController(url: file, in: .exportToService)
+      }
+      self.pending = result
+      picker.delegate = self
+      picker.isModalInPresentation = true
+      presenter.present(picker, animated: true)
+    }
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController,
+                      didPickDocumentsAt urls: [URL]) {
+    finish(!urls.isEmpty)
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finish(false)
+  }
+
+  private func finish(_ exported: Bool) {
+    let result = pending
+    pending = nil
+    result?(exported)
+  }
+
+  private func fail(_ result: FlutterResult) {
+    result(FlutterError(code: "book_pdf_export", message: "Could not save PDF.", details: nil))
   }
 }
 

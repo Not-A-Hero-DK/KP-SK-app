@@ -16,6 +16,7 @@ class BookCatalogEntry {
     required this.availability,
     this.source,
     this.pdf,
+    this.coverUrl,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class BookCatalogEntry {
   final BookCatalogAvailability availability;
   final Uri? source;
   final Uri? pdf;
+  final Uri? coverUrl;
 }
 
 class BookCatalog {
@@ -92,6 +94,10 @@ class BookCatalog {
               source.path.toLowerCase().endsWith('.epub'))) {
         throw const FormatException('Expected an external book source page.');
       }
+      final rawCover = item['coverUrl'];
+      final cover = rawCover is String && rawCover.length <= 2048
+          ? Uri.tryParse(rawCover.trim())
+          : null;
       entries.add(
         BookCatalogEntry(
           id: item['id'] as String,
@@ -100,6 +106,12 @@ class BookCatalog {
           availability: availability,
           source: source,
           pdf: pdf,
+          coverUrl:
+              isCatalogHttpsUrl(cover) &&
+                  cover!.port == 443 &&
+                  !cover.hasFragment
+              ? cover
+              : null,
         ),
       );
     }

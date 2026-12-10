@@ -24,6 +24,58 @@ import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private val calendarExport = CalendarExport(this)
+    private var bookPdfExport: Pair<File, MethodChannel.Result>? = null
+    private val bookPdfRequest = 9036
+
+    @Deprecated("Uses the Activity result callback for the system file picker.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != bookPdfRequest) return
+        val pending = bookPdfExport ?: return
+        val (file, result) = pending
+        val destination = data?.data
+        if (resultCode != RESULT_OK || destination == null) {
+            bookPdfExport = null
+            result.success(false)
+            return
+        }
+        Thread {
+            val written = runCatching {
+                val output = checkNotNull(contentResolver.openOutputStream(destination, "w"))
+                output.use { sink -> file.inputStream().use { it.copyTo(sink) } }
+            }.isSuccess
+            if (!written) runCatching { contentResolver.delete(destination, null, null) }
+            runOnUiThread {
+                bookPdfExport = null
+                if (written) result.success(true)
+                else result.error("book_pdf_export", "Could not save PDF.", null)
+            }
+        }.start()
+    }
+
+    private fun saveBookPdf(path: String?, result: MethodChannel.Result) {
+        try {
+            val file = path?.let { File(it).canonicalFile }
+            val tempFolder = file?.parentFile
+            if (bookPdfExport != null || file == null || tempFolder == null ||
+                tempFolder.parentFile != cacheDir.canonicalFile ||
+                !tempFolder.name.startsWith("kp-pdf-export-") ||
+                file.extension != "pdf" || !file.isFile
+            ) {
+                result.error("book_pdf_export", "PDF is not ready to export.", null)
+                return
+            }
+            bookPdfExport = file to result
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_TITLE, file.name)
+            }, bookPdfRequest)
+        } catch (_: Exception) {
+            bookPdfExport = null
+            result.error("book_pdf_export", "Could not open the file picker.", null)
+        }
+    }
 
     override fun onRequestPermissionsResult(
         requestCode: Int,
@@ -39,6 +91,10 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "kp_sk/book_pdf").setMethodCallHandler { call, result ->
+            if (call.method == "save") saveBookPdf(call.arguments as? String, result)
+            else result.notImplemented()
+        }
         MethodChannel(messenger, "kp_sk/calendar").setMethodCallHandler(calendarExport::handle)
         MethodChannel(messenger, "kp_sk/taxi_sms").setMethodCallHandler { call, result ->
             if (call.method != "compose") {

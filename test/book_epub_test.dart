@@ -251,14 +251,25 @@ void main() {
   testWidgets('a normal Book release does not read or present the fixture', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: [Locale('en')],
-        home: Scaffold(body: BookScreen()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: [Locale('en')],
+          home: Scaffold(body: BookScreen()),
+        ),
+      );
+      for (
+        var attempt = 0;
+        attempt < 30 && find.text('Not yet published').evaluate().isEmpty;
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        await tester.pump();
+      }
+    });
     expect(find.text(fixtureBookTitle), findsNothing);
     expect(
       find.textContaining('not published', findRichText: true),
@@ -266,6 +277,20 @@ void main() {
     );
     expect(find.text('Not yet published'), findsOneWidget);
     expect(find.text('Read offline'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Book archive'), findsNothing);
+    final firstBook = find.byKey(
+      const ValueKey('catalog-book-kp-2026-seasons-of-larp'),
+    );
+    expect(firstBook.hitTestable(), findsOneWidget);
+    expect(tester.getSize(firstBook).height, greaterThan(110));
+    expect(find.byTooltip('Show list view'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show list view'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(firstBook).height, lessThanOrEqualTo(72));
+    final currentEdition = find.byKey(
+      const ValueKey('catalog-book-kp-2027-kp-book-of-2027'),
+    );
+    expect(tester.getSize(currentEdition).height, lessThanOrEqualTo(144));
   });
 
   testWidgets('Book tab opens fixture contents and an offline chapter', (

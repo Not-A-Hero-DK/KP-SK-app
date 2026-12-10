@@ -1,6 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/features/book/book_updates.dart';
+import 'package:kp_sk_app/features/book/archive_pdf_download.dart';
+import 'package:kp_sk_app/features/book/pdf_archive_store_memory.dart'
+    as memory;
 import 'package:kp_sk_app/features/book/offline_downloads_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/venue/venue_maps_screen.dart';
@@ -20,6 +23,7 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         home: OfflineDownloadsScreen(
           updates: updates,
+          archiveDownloads: _archive(),
           onRemoved: () => removed++,
         ),
       ),
@@ -59,7 +63,10 @@ void main() {
     addTearDown(programme.dispose);
     await tester.pumpWidget(
       _app(
-        OfflineDownloadsScreen(programme: programme),
+        OfflineDownloadsScreen(
+          programme: programme,
+          archiveDownloads: _archive(),
+        ),
         floors: {VenueFloor.ground},
       ),
     );
@@ -102,19 +109,23 @@ void main() {
     final cache = _DownloadCache(withSecondFile: true);
     await tester.pumpWidget(
       _app(
-        OfflineDownloadsScreen(updates: BookUpdates(null, cache: cache)),
+        OfflineDownloadsScreen(
+          updates: BookUpdates(null, cache: cache),
+          archiveDownloads: _archive(),
+        ),
         floors: VenueFloor.floorPlans.toSet(),
         dark: true,
       ),
     );
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Offline status'), 160);
     expect(find.text('Offline status'), findsOneWidget);
     expect(
       find.text('The sports center and hotel floor plans work offline.'),
       findsOneWidget,
     );
     final total = find.textContaining('Total book file size: 3.5 kB.');
-    await tester.scrollUntilVisible(total, 120);
+    await tester.scrollUntilVisible(total, -160);
     expect(total, findsOneWidget);
     expect(
       find.textContaining('Books bundled with the app are not counted.'),
@@ -123,6 +134,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 }
+
+ArchivePdfDownloads _archive() =>
+    ArchivePdfDownloads(store: memory.createPdfArchiveStore());
 
 Widget _app(
   OfflineDownloadsScreen home, {

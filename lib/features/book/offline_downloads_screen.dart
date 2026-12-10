@@ -17,6 +17,7 @@ class OfflineDownloadsScreen extends StatefulWidget {
     this.onRemoved,
     this.programme,
     this.archiveDownloads,
+    this.showDeviceResources = true,
     this.edition = ConferenceEdition.kp2027,
   });
 
@@ -24,6 +25,7 @@ class OfflineDownloadsScreen extends StatefulWidget {
   final VoidCallback? onRemoved;
   final ProgrammeController? programme;
   final ArchivePdfDownloads? archiveDownloads;
+  final bool showDeviceResources;
   final ConferenceEdition edition;
 
   @override
@@ -41,6 +43,7 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!widget.showDeviceResources) return;
     final bundle = DefaultAssetBundle.of(context);
     if (!identical(_bundle, bundle)) {
       _bundle = bundle;
@@ -62,15 +65,16 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
     return pdf;
   }
 
-  Future<void> _remove(Future<void> Function() remove) async {
+  Future<void> _remove(String name, Future<void> Function() remove) async {
     if (_removing) return;
     final s = AppLocalizations.of(context)!;
     final material = MaterialLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(s.offlineDownloadsDelete),
-        content: Text(s.offlineDownloadsDeleteConfirm),
+        content: Text(s.offlineBookDeleteNamed(name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -209,28 +213,62 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
             child: FutureBuilder<List<BookDownload>>(
               future: _downloads,
               builder: (context, snapshot) {
-                final loading =
-                    snapshot.connectionState != ConnectionState.done;
                 final epub = snapshot.data ?? const <BookDownload>[];
                 return FutureBuilder<List<SavedArchivePdf>>(
                   future: _pdfDownloads,
                   builder: (context, archive) {
                     final pdf = archive.data ?? const <SavedArchivePdf>[];
+                    final loading =
+                        snapshot.connectionState != ConnectionState.done ||
+                        archive.connectionState != ConnectionState.done;
+                    final fileSize = _fileSize(
+                      context,
+                      epub.fold(0, (total, file) => total + file.bytes) +
+                          pdf.fold(0, (total, file) => total + file.bytes),
+                    );
+                    final sizeLabel = s.offlineBookStorageUsage(fileSize);
                     return ListView(
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
                       children: [
-                        _offlineStatus(context, s),
-                        const SizedBox(height: 16),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            s.offlineBookStorage,
-                            style: theme.textTheme.titleMedium,
+                        Card(
+                          color: theme.colorScheme.primaryContainer,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    s.offlineBookStorage,
+                                    style: theme.textTheme.titleLarge?.copyWith(
+                                      color:
+                                          theme.colorScheme.onPrimaryContainer,
+                                    ),
+                                  ),
+                                ),
+                                if (!loading &&
+                                    !snapshot.hasError &&
+                                    !archive.hasError)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      sizeLabel,
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onPrimaryContainer,
+                                          ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
                         if (loading)
-                          const Center(child: CircularProgressIndicator())
+                          Text(s.bookOpening)
                         else if (snapshot.hasError) ...[
                           Text(s.offlineDownloadsError),
                           Align(
@@ -242,22 +280,6 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
                             ),
                           ),
                         ] else ...[
-                          Text(
-                            s.offlineBookStorageUsage(
-                              _fileSize(
-                                context,
-                                epub.fold(
-                                      0,
-                                      (total, file) => total + file.bytes,
-                                    ) +
-                                    pdf.fold(
-                                      0,
-                                      (total, file) => total + file.bytes,
-                                    ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
                           if (archive.hasError)
                             TextButton(
                               onPressed: () =>
@@ -281,6 +303,7 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
                                   onPressed: _removing
                                       ? null
                                       : () => _remove(
+                                          s.bookEditionTitle,
                                           () => widget.updates!.removeDownload(
                                             download,
                                           ),
@@ -304,12 +327,17 @@ class _OfflineDownloadsScreenState extends State<OfflineDownloadsScreen> {
                                   onPressed: _removing
                                       ? null
                                       : () => _remove(
+                                          download.title,
                                           () => _archive.remove(download.id),
                                         ),
                                   icon: const Icon(Icons.delete_outline),
                                 ),
                               ),
                             ),
+                        ],
+                        if (widget.showDeviceResources) ...[
+                          const SizedBox(height: 16),
+                          _offlineStatus(context, s),
                         ],
                       ],
                     );

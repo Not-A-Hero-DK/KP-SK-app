@@ -130,13 +130,78 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('2027 · Forthcoming'), findsOneWidget);
-    expect(find.text('2020 · External source'), findsOneWidget);
+    expect(find.text('Not yet published'), findsOneWidget);
     expect(opened, isEmpty);
-    await tester.tap(find.byTooltip('Open source for Archive reader'));
+    await tester.tap(find.byKey(const ValueKey('catalog-book-archive')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('External source'), findsOneWidget);
+    expect(opened, isEmpty);
+    expect(find.text('Download PDF'), findsNothing);
+    await tester.tap(
+      find.widgetWithText(OutlinedButton, 'Open source website'),
+    );
     await tester.pumpAndSettle();
     expect(opened, [_source]);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('cover grid has two columns and remembers compact list mode', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final preference = _Cache();
+    final repo = BookCatalogRepository(
+      loadBundled: () async => _json(1, [
+        _entry(id: 'a', title: 'Book A', year: 2026),
+        _entry(id: 'b', title: 'Book B', year: 2025),
+      ]),
+    );
+    Widget screen() => MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      home: BookCatalogScreen(repository: repo, viewPreference: preference),
+    );
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    final a = find.byKey(const ValueKey('catalog-book-a'));
+    final b = find.byKey(const ValueKey('catalog-book-b'));
+    expect(tester.getTopLeft(a).dy, tester.getTopLeft(b).dy);
+    expect(tester.getTopLeft(a).dx, lessThan(tester.getTopLeft(b).dx));
+    await tester.tap(find.byTooltip('Show list view'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(a).dx, tester.getTopLeft(b).dx);
+    expect(tester.getTopLeft(a).dy, lessThan(tester.getTopLeft(b).dy));
+    expect(tester.getSize(a).height, lessThanOrEqualTo(72));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(screen());
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Show cover view'), findsOneWidget);
+    await tester.tap(find.byTooltip('Show cover view'));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(a).dy, tester.getTopLeft(b).dy);
+  });
+
+  test('covers are optional, accept HTTPS and ignore a malformed cover', () {
+    final catalog = BookCatalog.parse(
+      _json(1, [
+        {
+          ..._entry(id: 'safe'),
+          'coverUrl': 'https://publisher.example/cover.jpg',
+        },
+        {
+          ..._entry(id: 'unsafe'),
+          'coverUrl': 'http://publisher.example/cover.jpg',
+        },
+        _entry(id: 'missing'),
+      ]),
+    );
+    final entries = {for (final entry in catalog.entries) entry.id: entry};
+    expect(
+      entries['safe']?.coverUrl,
+      Uri.parse('https://publisher.example/cover.jpg'),
+    );
+    expect(entries['unsafe']?.coverUrl, isNull);
+    expect(entries['missing']?.coverUrl, isNull);
   });
 }
 

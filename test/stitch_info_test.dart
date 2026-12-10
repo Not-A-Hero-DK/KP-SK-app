@@ -404,7 +404,18 @@ void main() {
   ) async {
     await _openInfo(tester);
     expect(find.text('What works offline'), findsNothing);
-    await _openDownloads(tester);
+    await tester.runAsync(() async {
+      await _openDownloads(tester);
+      for (
+        var attempt = 0;
+        attempt < 30 &&
+            find.text('No downloaded files yet.').evaluate().isEmpty;
+        attempt++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+        await tester.pump();
+      }
+    });
     expect(find.widgetWithText(AppBar, 'Offline downloads'), findsOneWidget);
     expect(find.text('Offline status'), findsOneWidget);
     expect(find.text('Not saved for offline use.'), findsOneWidget);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -6,12 +7,15 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../app/conference_page_header.dart';
 import '../../app/kp_remote_config.dart';
 import '../../l10n/generated/app_localizations.dart';
 import 'book_catalog.dart';
 import 'book_catalog_cache.dart';
 import 'archive_pdf_screen.dart';
+import 'archive_pdf_download.dart';
 import 'book_download_policy.dart';
+import 'book_pdf_export.dart';
 
 const bookCatalogAsset = 'assets/book_catalog.json';
 
@@ -37,13 +41,23 @@ class BookCatalogScreen extends StatefulWidget {
   const BookCatalogScreen({
     super.key,
     this.repository,
+    this.downloads,
+    this.viewPreference,
+    this.embedded = false,
+    this.legacyEdition,
     this.openSource,
+    this.savePdfToDevice,
     this.allowMobileDownloads = false,
     this.checkDownloadConnection = checkBookDownloadConnection,
   });
 
   final BookCatalogRepository? repository;
+  final ArchivePdfDownloads? downloads;
+  final BookCatalogCache? viewPreference;
+  final bool embedded;
+  final Widget? legacyEdition;
   final Future<bool> Function(Uri)? openSource;
+  final Future<bool> Function(String filename, Uint8List pdf)? savePdfToDevice;
   final bool allowMobileDownloads;
   final Future<BookDownloadConnection> Function() checkDownloadConnection;
 
@@ -53,15 +67,63 @@ class BookCatalogScreen extends StatefulWidget {
 
 class _BookCatalogScreenState extends State<BookCatalogScreen> {
   late final _repository = widget.repository ?? _configuredRepository();
+  late final _downloads = widget.downloads ?? ArchivePdfDownloads();
+  final _saved = <String, SavedArchivePdf>{};
+  final _transfers = <String, _BookTransfer>{};
+  final _failed = <String, _BookDownloadError>{};
+  final _opening = <String>{};
+  bool _exporting = false;
+  final _exportStatus = <String, bool>{};
+
+  bool get _canExport => widget.savePdfToDevice != null || canExportBookPdf;
   BookCatalog? _catalog;
   bool _loading = true;
   bool _refreshFailed = false;
   bool _refreshing = false;
 
+  late final _layoutCache =
+      widget.viewPreference ?? createBookCatalogCache('view-mode');
+  Future<void> _viewWrites = Future.value();
+  bool _listView = false;
+  bool _changedView = false;
+  final _bookState = ValueNotifier<int>(0);
+
+  Future<void> _restoreView() async {
+    try {
+      final preferList = await _layoutCache.read() == 'true';
+      if (mounted && !_changedView && preferList == true) {
+        setState(() => _listView = true);
+      }
+    } catch (_) {
+      // The cover view is the default when preferences are unavailable.
+    }
+  }
+
+  Future<void> _toggleView() async {
+    _changedView = true;
+    setState(() => _listView = !_listView);
+    final value = _listView.toString();
+    _viewWrites = _viewWrites.then((_) async {
+      try {
+        await _layoutCache.write(value);
+      } catch (_) {
+        // Switching still works for this session.
+      }
+    });
+    await _viewWrites;
+  }
+
+  void _updateBookState(VoidCallback change) {
+    setState(change);
+    _bookState.value++;
+  }
+
   @override
   void initState() {
     super.initState();
-    _load();
+    unawaited(_restoreView());
+    unawaited(_load());
+    unawaited(_refreshSaved());
   }
 
   Future<void> _load() async {
@@ -111,97 +173,796 @@ class _BookCatalogScreenState extends State<BookCatalogScreen> {
     );
   }
 
+  Future<void> _refreshSaved() async {
+    try {
+      final files = await _downloads.downloads();
+      if (!mounted) return;
+      setState(() {
+        _saved.clear();
+        for (final file in files) {
+          _saved[file.id] = file;
+        }
+      });
+    } catch (_) {
+      // The archive remains browseable if local storage is unavailable.
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final transfer in _transfers.values) {
+      transfer.cancel();
+    }
+    _bookState.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveToDevice(BookCatalogEntry book, Uint8List pdf) async {
+    final title = book.title
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), '_')
+        .trim();
+    final filename =
+        '${book.year} - ${String.fromCharCodes(title.runes.take(80))}.pdf';
+    final saved = await (widget.savePdfToDevice ?? exportBookPdf)(
+      filename,
+      pdf,
+    );
+    if (mounted && saved) _updateBookState(() => _exportStatus[book.id] = true);
+  }
+
+  Future<void> _exportSaved(BookCatalogEntry book) async {
+    if (_exporting) return;
+    _updateBookState(() {
+      _exporting = true;
+      _exportStatus.remove(book.id);
+    });
+    try {
+      final pdf = await _downloads.read(book.id);
+      if (!mounted) return;
+      if (pdf == null) {
+        _updateBookState(() {
+          _saved.remove(book.id);
+          _exportStatus[book.id] = false;
+        });
+      } else {
+        await _saveToDevice(book, pdf);
+      }
+    } catch (_) {
+      if (mounted) _updateBookState(() => _exportStatus[book.id] = false);
+    } finally {
+      if (mounted) _updateBookState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _download(BookCatalogEntry book, {bool toDevice = false}) async {
+    if (_transfers.containsKey(book.id) || (toDevice && _exporting)) return;
+    final transfer = _BookTransfer();
+    _updateBookState(() {
+      _failed.remove(book.id);
+      _exportStatus.remove(book.id);
+      if (toDevice) _exporting = true;
+      _transfers[book.id] = transfer;
+    });
+    try {
+      final connection = await widget.checkDownloadConnection();
+      if (!mounted || transfer.cancelled) return;
+      final decision = bookDownloadDecision(
+        connection,
+        allowMobileDownloads: widget.allowMobileDownloads,
+        manual: true,
+      );
+      if (decision == BookDownloadDecision.offline) {
+        _updateBookState(() => _failed[book.id] = _BookDownloadError.offline);
+        return;
+      }
+      if (decision == BookDownloadDecision.defer) return;
+      if (decision == BookDownloadDecision.confirm &&
+          (!await confirmArchiveMobileDownload(context) ||
+              !mounted ||
+              transfer.cancelled)) {
+        return;
+      }
+      _updateBookState(() => transfer.started = true);
+      final pdf = await _downloads.download(
+        book,
+        keepInApp: !toDevice,
+        abortTrigger: transfer.abort.future,
+        onProgress: (received, total) {
+          if (!mounted ||
+              transfer.cancelled ||
+              _transfers[book.id] != transfer) {
+            return;
+          }
+          final progress = total == null || total <= 0
+              ? null
+              : (received / total).clamp(0.0, 1.0);
+          final percent = progress == null ? null : (progress * 100).floor();
+          if (percent != transfer.percent) {
+            _updateBookState(() => transfer.percent = percent);
+          }
+        },
+        onSaving: () {
+          if (mounted) _updateBookState(() => transfer.saving = true);
+        },
+      );
+      if (mounted && toDevice) {
+        try {
+          await _saveToDevice(book, pdf);
+        } catch (_) {
+          if (mounted) _updateBookState(() => _exportStatus[book.id] = false);
+        }
+      } else if (mounted) {
+        _updateBookState(
+          () => _saved[book.id] = (
+            id: book.id,
+            title: book.title,
+            bytes: pdf.length,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted && !transfer.cancelled) {
+        _updateBookState(() => _failed[book.id] = _BookDownloadError.failed);
+      }
+    } finally {
+      if (mounted) {
+        _updateBookState(() {
+          _transfers.remove(book.id);
+          if (toDevice) _exporting = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _read(BookCatalogEntry book) async {
+    if (_opening.contains(book.id)) return;
+    setState(() => _opening.add(book.id));
+    try {
+      final path = await _downloads.localPath(book.id);
+      final pdf = path == null ? await _downloads.read(book.id) : null;
+      if (!mounted) return;
+      if (pdf != null || path != null) {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => path != null
+                ? ArchivePdfReader.file(book: book, path: path)
+                : ArchivePdfReader(book: book, pdf: pdf!),
+          ),
+        );
+        return;
+      }
+    } catch (_) {
+      // Reoffer download if a cached file is missing or unreadable.
+    } finally {
+      if (mounted) setState(() => _opening.remove(book.id));
+    }
+    if (mounted) setState(() => _saved.remove(book.id));
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
     final books = _catalog?.entries ?? const <BookCatalogEntry>[];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(s.bookArchiveTitle),
-        actions: [
-          if (_repository.canRefresh)
-            IconButton(
-              tooltip: s.bookArchiveRefresh,
-              icon: const Icon(Icons.refresh),
-              onPressed: _loading || _refreshing ? null : _refresh,
-            ),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView.builder(
-          itemCount: books.length + 1,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.bookArchiveIntro),
-                    if (_loading || _refreshing)
-                      LinearProgressIndicator(
-                        semanticsLabel: s.bookArchiveRefresh,
-                      ),
-                    if (_refreshFailed)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(s.bookArchiveRefreshFailed),
-                        ),
-                      ),
-                    if (!_loading && books.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(s.bookArchiveEmpty),
-                      ),
-                  ],
-                ),
-              );
-            }
-            final book = books[index - 1];
-            final availability = switch (book.availability) {
-              BookCatalogAvailability.source => s.bookArchiveSource,
-              BookCatalogAvailability.unavailable => s.bookArchiveUnavailable,
-              BookCatalogAvailability.forthcoming => s.bookArchiveForthcoming,
-            };
-            final source = book.source;
-            if (book.pdf != null) {
-              return ListTile(
-                key: ValueKey('catalog-book-${book.id}'),
-                title: Text(book.title),
-                subtitle: Text('${book.year} · PDF'),
-                trailing: const Icon(Icons.picture_as_pdf_outlined),
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute<void>(
-                    builder: (_) => ArchivePdfScreen(
-                      book: book,
-                      allowMobileDownloads: widget.allowMobileDownloads,
-                      checkDownloadConnection: widget.checkDownloadConnection,
-                      openSource: source == null
-                          ? null
-                          : () => _openSource(source),
+    final current = books.where((book) => book.year == 2027);
+    final archive = books.where((book) => book.year != 2027).toList();
+    final columns =
+        MediaQuery.sizeOf(context).width < 340 &&
+            MediaQuery.textScalerOf(context).scale(14) > 22
+        ? 1
+        : 2;
+    final list = CustomScrollView(
+      key: const PageStorageKey('book-pdf-archive'),
+      slivers: [
+        if (widget.embedded)
+          SliverToBoxAdapter(child: ConferencePageHeader(title: s.bookTitle)),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate([
+              Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  IconButton(
+                    tooltip: _listView
+                        ? s.bookShowCoverView
+                        : s.bookShowListView,
+                    onPressed: _toggleView,
+                    icon: Icon(
+                      _listView
+                          ? Icons.grid_view_outlined
+                          : Icons.view_list_outlined,
                     ),
                   ),
-                ),
-              );
-            }
-            return ListTile(
-              key: ValueKey('catalog-book-${book.id}'),
-              title: Text(book.title),
-              subtitle: Text('${book.year} · $availability'),
-              trailing: source == null
-                  ? null
-                  : IconButton(
-                      tooltip: s.bookArchiveOpenSource(book.title),
-                      icon: const Icon(Icons.open_in_new),
-                      onPressed: () => _openSource(source),
+                  if (_repository.canRefresh)
+                    IconButton(
+                      tooltip: s.bookArchiveRefresh,
+                      onPressed: _loading || _refreshing ? null : _refresh,
+                      icon: const Icon(Icons.refresh),
                     ),
-            );
-          },
+                ],
+              ),
+              if (_loading || _refreshing) ...[
+                const SizedBox(height: 8),
+                Text(s.bookOpening, style: theme.textTheme.bodySmall),
+              ],
+              if (_refreshFailed) ...[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    s.bookArchiveRefreshFailed,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              ],
+              if (!_loading && books.isEmpty) ...[
+                const SizedBox(height: 12),
+                Text(s.bookArchiveEmpty),
+              ],
+              for (final book in current) ...[
+                const SizedBox(height: 8),
+                _tile(context, book, featured: true),
+              ],
+              if (widget.legacyEdition case final legacy?) ...[
+                const SizedBox(height: 8),
+                legacy,
+              ],
+              if (archive.isNotEmpty) const SizedBox(height: 8),
+              if (_listView)
+                for (final book in archive) ...[
+                  _listRow(book),
+                  if (book != archive.last)
+                    const Divider(height: 1, indent: 8, endIndent: 8),
+                ]
+              else
+                for (var index = 0; index < archive.length; index += columns)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _shelfCell(archive[index])),
+                        if (columns == 2) ...[
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: index + 1 < archive.length
+                                ? _shelfCell(archive[index + 1])
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+            ]),
+          ),
+        ),
+      ],
+    );
+    return widget.embedded
+        ? list
+        : Scaffold(
+            appBar: AppBar(title: Text(s.bookArchiveTitle)),
+            body: list,
+          );
+  }
+
+  String _status(AppLocalizations s, BookCatalogEntry book) {
+    if (_saved.containsKey(book.id)) return s.bookPdfSaved;
+    if (_transfers.containsKey(book.id)) return s.bookPdfDownloading;
+    if (book.pdf != null) return s.bookPdfNotDownloaded;
+    return switch (book.availability) {
+      BookCatalogAvailability.source => s.bookArchiveSource,
+      BookCatalogAvailability.unavailable => s.bookArchiveUnavailable,
+      BookCatalogAvailability.forthcoming => s.bookUnpublished,
+    };
+  }
+
+  void _activate(BookCatalogEntry book) {
+    _exportStatus.remove(book.id);
+    unawaited(_showBook(book));
+  }
+
+  Widget _checkmark({required String id}) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      key: ValueKey('book-downloaded-$id'),
+      width: 25,
+      height: 25,
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xffa5e8bd) : const Color(0xff10603a),
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.check,
+        color: dark ? const Color(0xff07341d) : Colors.white,
+        size: 17,
+      ),
+    );
+  }
+
+  Widget _cover(BookCatalogEntry book) {
+    final palette = Theme.of(context).colorScheme;
+    final fallback = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [palette.primaryContainer, palette.surfaceContainerHighest],
+        ),
+        border: BorderDirectional(
+          start: BorderSide(
+            color: palette.primary.withValues(alpha: .44),
+            width: 4,
+          ),
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PositionedDirectional(
+            top: -18,
+            end: -28,
+            child: Container(
+              width: 105,
+              height: 105,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: palette.primary.withValues(alpha: .22),
+                ),
+              ),
+            ),
+          ),
+          Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.menu_book_outlined,
+                      size: 29,
+                      color: palette.onPrimaryContainer,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${book.year}',
+                      style: TextStyle(
+                        color: palette.onPrimaryContainer,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final url = book.coverUrl;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(9),
+      child: AspectRatio(
+        aspectRatio: 2 / 3,
+        child: url == null
+            ? fallback
+            : ColoredBox(
+                color: palette.surfaceContainerHighest,
+                child: Image.network(
+                  url.toString(),
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                  cacheWidth: 480,
+                  frameBuilder: (context, child, frame, synchronous) =>
+                      synchronous || frame != null ? child : fallback,
+                  errorBuilder: (context, error, stack) => fallback,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _shelfCell(BookCatalogEntry book) {
+    final s = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final saved = _saved.containsKey(book.id);
+    final transfer = _transfers[book.id];
+    final error = _failed[book.id];
+    return Semantics(
+      key: ValueKey('catalog-book-${book.id}'),
+      button: true,
+      label: '${book.title}, ${book.year}. ${_status(s, book)}',
+      onTap: () => _activate(book),
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(9),
+          onTap: () => _activate(book),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  _cover(book),
+                  if (saved)
+                    PositionedDirectional(
+                      top: 6,
+                      end: 6,
+                      child: _checkmark(id: book.id),
+                    )
+                  else if (error != null)
+                    PositionedDirectional(
+                      top: 6,
+                      end: 6,
+                      child: Icon(
+                        Icons.error_outline,
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  if (transfer?.started == true)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: LinearProgressIndicator(
+                        value: transfer?.percent == null
+                            ? null
+                            : transfer!.percent! / 100,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(book.title, style: theme.textTheme.titleSmall),
+              Text(
+                '${book.year}',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  Widget _listRow(BookCatalogEntry book) {
+    final s = AppLocalizations.of(context)!;
+    final saved = _saved.containsKey(book.id);
+    return Semantics(
+      key: ValueKey('catalog-book-${book.id}'),
+      button: true,
+      label: '${book.title}, ${book.year}. ${_status(s, book)}',
+      onTap: () => _activate(book),
+      excludeSemantics: true,
+      child: ListTile(
+        dense: true,
+        minTileHeight: 52,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+        title: Text(book.title),
+        subtitle: Text('${book.year}'),
+        trailing: saved
+            ? _checkmark(id: book.id)
+            : _transfers.containsKey(book.id)
+            ? const SizedBox.square(
+                dimension: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(
+                _failed.containsKey(book.id)
+                    ? Icons.error_outline
+                    : Icons.chevron_right,
+              ),
+        onTap: () => _activate(book),
+      ),
+    );
+  }
+
+  Future<void> _showBook(BookCatalogEntry book) => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        child: ValueListenableBuilder<int>(
+          valueListenable: _bookState,
+          builder: (context, value, child) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [_tile(context, book, details: true)],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _tile(
+    BuildContext context,
+    BookCatalogEntry book, {
+    bool featured = false,
+    bool details = false,
+  }) {
+    final s = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final saved = _saved[book.id];
+    final transfer = _transfers[book.id];
+    final error = _failed[book.id];
+    final source = book.source;
+    final status = switch ((saved, book.pdf, book.availability)) {
+      (final SavedArchivePdf _, _, _) => s.bookPdfSaved,
+      (_, final Uri _, _) => s.bookPdfNotDownloaded,
+      (_, _, BookCatalogAvailability.source) => s.bookArchiveSource,
+      (_, _, BookCatalogAvailability.unavailable) => s.bookArchiveUnavailable,
+      (_, _, BookCatalogAvailability.forthcoming) => s.bookUnpublished,
+    };
+
+    final foreground = featured ? colors.onPrimaryContainer : colors.onSurface;
+    final secondary = featured
+        ? colors.onPrimaryContainer
+        : colors.onSurfaceVariant;
+    final unavailable = saved == null && book.pdf == null;
+    final forthcoming =
+        featured && book.availability == BookCatalogAvailability.forthcoming;
+
+    Widget? action;
+    if (transfer == null && !unavailable) {
+      final label = saved != null
+          ? s.bookPdfOpenBook
+          : error != null
+          ? s.retry
+          : '${s.bookDownload} PDF';
+      action = details
+          ? FilledButton.icon(
+              key: ValueKey('book-pdf-action-${book.id}'),
+              onPressed: saved == null
+                  ? () => _download(book)
+                  : () {
+                      Navigator.pop(context);
+                      unawaited(_read(book));
+                    },
+              icon: Icon(
+                saved != null
+                    ? Icons.menu_book_outlined
+                    : error != null
+                    ? Icons.refresh
+                    : Icons.download_outlined,
+              ),
+              label: Text(label),
+            )
+          : IconButton(
+              key: ValueKey('book-pdf-action-${book.id}'),
+              onPressed: _opening.contains(book.id)
+                  ? null
+                  : () => _activate(book),
+              tooltip: label,
+              style: IconButton.styleFrom(
+                minimumSize: const Size.square(48),
+                backgroundColor: colors.primaryContainer,
+                foregroundColor: colors.onPrimaryContainer,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: Icon(
+                saved != null
+                    ? Icons.menu_book_outlined
+                    : error != null
+                    ? Icons.refresh
+                    : Icons.download_outlined,
+              ),
+            );
+    } else if (transfer == null && source != null && !forthcoming) {
+      action = details
+          ? OutlinedButton.icon(
+              onPressed: () => _openSource(source),
+              icon: const Icon(Icons.open_in_new),
+              label: Text(s.bookPdfSourceWebsite),
+            )
+          : IconButton(
+              onPressed: () => _showBook(book),
+              tooltip: s.bookArchiveOpenSource(book.title),
+              style: IconButton.styleFrom(minimumSize: const Size.square(48)),
+              icon: const Icon(Icons.open_in_new),
+            );
+    }
+
+    final title = Text(
+      book.title,
+      style:
+          (featured ? theme.textTheme.titleLarge : theme.textTheme.titleSmall)
+              ?.copyWith(color: foreground),
+    );
+    final metadata = Text(
+      [
+        if (!featured) '${book.year}',
+        if (!unavailable) 'PDF',
+        if (details && transfer == null && error == null) status,
+      ].join(' \u00b7 '),
+      style: theme.textTheme.labelMedium?.copyWith(color: secondary),
+    );
+    final contents = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            if (details) ...[
+              SizedBox(width: 68, child: _cover(book)),
+              const SizedBox(width: 12),
+            ],
+            if (featured) ...[
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 9,
+                  ),
+                  child: Text(
+                    '${book.year}',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (featured)
+                    Semantics(header: true, child: title)
+                  else
+                    title,
+                  if (!featured || !forthcoming) metadata,
+                  if (forthcoming)
+                    Text(
+                      s.bookUnpublished,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: secondary,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (details)
+              IconButton(
+                tooltip: MaterialLocalizations.of(context).closeButtonLabel,
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+              ),
+            if (action != null && !details) ...[
+              const SizedBox(width: 6),
+              action,
+            ],
+          ],
+        ),
+        if (details && action != null) ...[const SizedBox(height: 12), action],
+        if (details && _canExport && transfer == null && !unavailable) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: _exporting
+                ? null
+                : saved != null
+                ? () => _exportSaved(book)
+                : () => _download(book, toDevice: true),
+            icon: const Icon(Icons.save_alt_outlined),
+            label: Text(
+              saved != null ? s.bookPdfSaveToPhone : s.bookPdfDownloadToPhone,
+            ),
+          ),
+        ],
+        if (_exportStatus[book.id] case final bool exported when details)
+          Semantics(
+            liveRegion: true,
+            child: Text(exported ? s.bookPdfExported : s.bookPdfExportFailed),
+          ),
+        if (transfer != null && transfer.started) ...[
+          const SizedBox(height: 5),
+          LinearProgressIndicator(
+            value: transfer.percent == null ? null : transfer.percent! / 100,
+            semanticsLabel: s.bookPdfDownloading,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            transfer.percent == null
+                ? s.bookPdfDownloading
+                : '${s.bookPdfDownloading} (${transfer.percent}%)',
+          ),
+          if (transfer.started && !transfer.saving && !transfer.cancelled)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: () => _updateBookState(transfer.cancel),
+                style: TextButton.styleFrom(minimumSize: const Size.square(48)),
+                child: Text(
+                  MaterialLocalizations.of(context).cancelButtonLabel,
+                ),
+              ),
+            ),
+        ],
+        if (error != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error == _BookDownloadError.offline
+                  ? s.bookDownloadNoConnection
+                  : s.bookUpdateFailed,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: featured ? foreground : colors.error,
+              ),
+            ),
+          ),
+          if (error == _BookDownloadError.failed && source != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => _openSource(source),
+                style: TextButton.styleFrom(minimumSize: const Size.square(48)),
+                icon: const Icon(Icons.open_in_new),
+                label: Text(s.bookPdfSourceWebsite),
+              ),
+            ),
+        ],
+      ],
+    );
+    final key = ValueKey('catalog-book-${book.id}');
+    if (featured) {
+      return Card(
+        key: key,
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: colors.primaryContainer,
+        child: InkWell(
+          onTap: () => _activate(book),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(padding: const EdgeInsets.all(12), child: contents),
+        ),
+      );
+    }
+
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: contents,
+      ),
+    );
+  }
+}
+
+enum _BookDownloadError { offline, failed }
+
+class _BookTransfer {
+  final abort = Completer<void>();
+  int? percent;
+  bool started = false;
+  bool saving = false;
+  bool get cancelled => abort.isCompleted;
+
+  void cancel() {
+    if (!saving && !cancelled) abort.complete();
   }
 }

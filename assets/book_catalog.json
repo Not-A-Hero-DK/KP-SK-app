@@ -30,7 +30,8 @@
       "year": 2024,
       "title": "Liminal Encounters",
       "availability": "source",
-      "source": "https://www.nordiclarp.org/wiki/Liminal_Encounters"
+      "source": "https://www.nordiclarp.org/wiki/Liminal_Encounters",
+      "coverUrl": "https://www.nordiclarp.org/wiki/images/1/16/Liminal-encounters.jpg"
     },
     {
       "id": "kp-2022-distance-of-touch",
@@ -249,6 +250,7 @@
       "title": "As Larp Grows Up",
       "availability": "source",
       "source": "https://www.nordiclarp.org/wiki/As_Larp_Grows_Up",
+      "coverUrl": "https://www.nordiclarp.org/wiki/images/4/49/2003-As.Larp.Grows.Up.jpg",
       "pdf": "https://www.nordiclarp.org/wiki/images/c/c2/2003-As.Larp.Grows.Up.pdf"
     },
     {

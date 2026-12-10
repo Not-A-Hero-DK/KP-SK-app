@@ -8,7 +8,7 @@ import 'pdf_archive_store_contract.dart';
 
 PdfArchiveStore createPdfArchiveStore() => const _FileStore();
 
-class _FileStore implements PdfArchiveStore {
+class _FileStore implements PdfArchiveStore, LocalPdfArchiveSource {
   const _FileStore();
 
   Future<Directory> _folder() async {
@@ -24,6 +24,12 @@ class _FileStore implements PdfArchiveStore {
     final folder = await _folder();
     return await _file(folder, key, 'pdf').exists() &&
         await _file(folder, key, 'json').exists();
+  }
+
+  @override
+  Future<String?> localPath(String key) async {
+    if (!await contains(key)) return null;
+    return _file(await _folder(), key, 'pdf').path;
   }
 
   @override
