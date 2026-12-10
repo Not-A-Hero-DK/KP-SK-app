@@ -47,7 +47,6 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   bool _suspended = false;
   Timer? _timer;
   String? _selectedNewsId;
-  int _newsDirection = 1;
 
   @override
   void initState() {
@@ -245,12 +244,10 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     ].where((item) => !widget.dismissedNewsIds.contains(item.id)).toList();
     final index = news.indexWhere((item) => item.id == _selectedNewsId);
     final selected = index < 0 ? 0 : index;
-    final item = news.isEmpty ? null : news[selected];
     void move(int delta) {
       final next = selected + delta;
       if (next >= 0 && next < news.length) {
         setState(() {
-          _newsDirection = delta;
           _selectedNewsId = news[next].id;
         });
       }
@@ -259,7 +256,6 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     void dismiss(String id) {
       // Prefer the next card at this position, or the preceding one at the end.
       final remaining = news.where((item) => item.id != id).toList();
-      _newsDirection = selected < remaining.length ? 1 : -1;
       _selectedNewsId = selected == 0 || remaining.isEmpty
           ? null
           : remaining[selected.clamp(0, remaining.length - 1)].id;
@@ -289,53 +285,47 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (item != null) ...[
-                GestureDetector(
-                  onHorizontalDragEnd: news.length < 2
-                      ? null
-                      : (details) {
-                          final velocity = details.primaryVelocity ?? 0;
-                          if (velocity.abs() > 100) {
-                            final ltr =
-                                Directionality.of(context) == TextDirection.ltr;
-                            move((velocity < 0) == ltr ? 1 : -1);
-                          }
-                        },
-                  child: _TodayNewsTransition(
-                    id: item.id,
-                    direction: _newsDirection,
-                    child: TodayNewsCard(
-                      key: ValueKey(item.id),
+              if (news.isNotEmpty) ...[
+                _TodayNewsCarousel(
+                  index: selected,
+                  count: news.length,
+                  onMove: move,
+                  buildCard: (cardIndex, navigate) {
+                    final card = news[cardIndex];
+                    return TodayNewsCard(
+                      key: ValueKey(card.id),
                       brand: edition.brand,
-                      icon: item.id == wifiId
+                      icon: card.id == wifiId
                           ? Icons.wifi
                           : Icons.rocket_launch_outlined,
-                      label: item.label,
-                      title: item.title,
-                      body: item.body,
-                      closeLabel: item.id == wifiId
+                      label: card.label,
+                      title: card.title,
+                      body: card.body,
+                      closeLabel: card.id == wifiId
                           ? strings.venueWifiDismiss
                           : strings.todayDismissNews,
                       dismissKey: Key(
-                        item.id == wifiId
+                        card.id == wifiId
                             ? 'today-dismiss-wifi'
                             : 'today-dismiss-news',
                       ),
                       onDismiss: widget.onDismissNews == null
                           ? null
-                          : () => dismiss(item.id),
-                      actionLabel: item.id == welcomeId
+                          : () => dismiss(card.id),
+                      actionLabel: card.id == welcomeId
                           ? strings.guideAbout
                           : null,
-                      onAction: item.id == welcomeId ? widget.onAboutApp : null,
+                      onAction: card.id == welcomeId ? widget.onAboutApp : null,
                       navigation: _NewsNavigation(
-                        index: selected,
+                        index: cardIndex,
                         count: news.length,
-                        previous: selected > 0 ? () => move(-1) : null,
-                        next: selected + 1 < news.length ? () => move(1) : null,
+                        previous: cardIndex > 0 ? () => navigate(-1) : null,
+                        next: cardIndex + 1 < news.length
+                            ? () => navigate(1)
+                            : null,
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
               ],
@@ -572,48 +562,137 @@ class _TodayNotice extends StatelessWidget {
   }
 }
 
-class _TodayNewsTransition extends StatelessWidget {
-  const _TodayNewsTransition({
-    required this.id,
-    required this.direction,
-    required this.child,
+class _TodayNewsCarousel extends StatefulWidget {
+  const _TodayNewsCarousel({
+    required this.index,
+    required this.count,
+    required this.onMove,
+    required this.buildCard,
   });
 
-  final String id;
-  final int direction;
-  final Widget child;
+  final int index, count;
+  final ValueChanged<int> onMove;
+  final Widget Function(int index, ValueChanged<int> navigate) buildCard;
+
+  @override
+  State<_TodayNewsCarousel> createState() => _TodayNewsCarouselState();
+}
+
+class _TodayNewsCarouselState extends State<_TodayNewsCarousel>
+    with SingleTickerProviderStateMixin {
+  // A positive value means the next card is being revealed.
+  late final _position = AnimationController(
+    vsync: this,
+    lowerBound: -1,
+    upperBound: 1,
+    value: 0,
+  );
+  bool _settling = false;
+
+  bool _canMove(int delta) =>
+      widget.index + delta >= 0 && widget.index + delta < widget.count;
+
+  Future<void> _settle(int delta) async {
+    if (_settling) return;
+    if (!_canMove(delta)) delta = 0;
+    if (delta == 0 && _position.value == 0) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _position.value = 0;
+      if (delta != 0) widget.onMove(delta);
+      return;
+    }
+    _settling = true;
+    final startIndex = widget.index;
+    await _position.animateTo(
+      delta.toDouble(),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+    _settling = false;
+    _position.value = 0;
+    if (delta != 0 && widget.index == startIndex && _canMove(delta)) {
+      widget.onMove(delta);
+    }
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.disableAnimationsOf(context)) return child;
-    const duration = Duration(milliseconds: 220);
-    const curve = Curves.easeOutCubic;
-    final logicalDirection = Directionality.of(context) == TextDirection.ltr
-        ? 1
-        : -1;
-    return AnimatedSize(
-      duration: duration,
-      curve: curve,
-      alignment: Alignment.topCenter,
-      child: ClipRect(
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey('today-news-transition-$id'),
-          tween: Tween(begin: 0, end: 1),
-          duration: duration,
-          curve: curve,
-          builder: (_, progress, child) => Opacity(
-            opacity: .65 + progress * .35,
-            child: Transform.translate(
-              offset: Offset(
-                (1 - progress) * 16 * direction * logicalDirection,
-                0,
-              ),
-              child: child,
-            ),
+    final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: widget.count < 2
+              ? null
+              : (details) {
+                  if (_settling || width <= 0) return;
+                  final next =
+                      _position.value - details.delta.dx * direction / width;
+                  final min = _canMove(-1) ? -1.0 : 0.0;
+                  final max = _canMove(1) ? 1.0 : 0.0;
+                  _position.value = next.clamp(min, max);
+                },
+          onHorizontalDragEnd: widget.count < 2
+              ? null
+              : (details) {
+                  final velocity = -(details.primaryVelocity ?? 0) * direction;
+                  final drag = _position.value;
+                  final delta = velocity.abs() >= 350
+                      ? velocity.sign.toInt()
+                      : drag.abs() >= .25
+                      ? drag.sign.toInt()
+                      : 0;
+                  unawaited(_settle(delta));
+                },
+          onHorizontalDragCancel: widget.count < 2
+              ? null
+              : () => unawaited(_settle(0)),
+          child: AnimatedBuilder(
+            animation: _position,
+            builder: (context, _) {
+              final position = reducedMotion ? 0.0 : _position.value;
+              final delta = position.sign.toInt();
+              return ClipRect(
+                child: Stack(
+                  children: [
+                    // The current card sets the height until the swipe ends.
+                    FractionalTranslation(
+                      translation: Offset(-position * direction, 0),
+                      child: widget.buildCard(
+                        widget.index,
+                        (delta) => unawaited(_settle(delta)),
+                      ),
+                    ),
+                    if (delta != 0 && _canMove(delta))
+                      Positioned(
+                        top: 0,
+                        width: width,
+                        left: (delta - position) * direction * width,
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: widget.buildCard(
+                              widget.index + delta,
+                              (_) {},
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
           ),
-          child: child,
-        ),
-      ),
+        );
+      },
     );
   }
 }

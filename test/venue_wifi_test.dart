@@ -28,10 +28,47 @@ void main() {
     await tester.tap(find.byKey(const Key('today-news-next')));
     await tester.pump();
     expect(find.byKey(_wifiCardKey), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('today-news-transition-venue-wifi:kp-2027:v1')),
-      findsNothing,
+    expect(find.byKey(const ValueKey('welcome:kp-2027:v1')), findsNothing);
+  });
+
+  testWidgets('a horizontal swipe moves both cards while the finger is down', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(380, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ConferenceApp(store: _Favourites(), preferencesStore: _Preferences()),
     );
+    await tester.pumpAndSettle();
+    final welcome = find.byKey(const ValueKey('welcome:kp-2027:v1'));
+    final wifi = find.byKey(_wifiCardKey);
+    final start = tester.getTopLeft(welcome);
+    final size = tester.getSize(welcome);
+    final gesture = await tester.startGesture(tester.getCenter(welcome));
+    await gesture.moveBy(const Offset(-24, 0));
+    await gesture.moveBy(const Offset(-105, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(welcome).dx, lessThan(start.dx - 90));
+    expect(tester.getTopLeft(wifi).dx, greaterThan(start.dx));
+    expect(tester.getTopLeft(wifi).dx, lessThan(start.dx + size.width));
+    expect(tester.getTopLeft(welcome).dy, start.dy);
+    expect(tester.getTopLeft(wifi).dy, start.dy);
+    expect(tester.getSize(welcome), size);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(welcome, findsNothing);
+    expect(tester.getTopLeft(wifi), start);
+
+    final reverse = await tester.startGesture(tester.getCenter(wifi));
+    await reverse.moveBy(const Offset(24, 0));
+    await reverse.moveBy(const Offset(105, 0));
+    await tester.pump();
+    expect(tester.getTopLeft(wifi).dx, greaterThan(start.dx + 90));
+    expect(tester.getTopLeft(welcome).dx, lessThan(start.dx));
+    await reverse.up();
+    await tester.pumpAndSettle();
+    expect(wifi, findsNothing);
+    expect(tester.getTopLeft(welcome), start);
   });
 
   testWidgets(
@@ -63,6 +100,7 @@ void main() {
       expect(find.byKey(const ValueKey('today-news-dot-1')), findsOneWidget);
       await tester.tap(find.byKey(const Key('today-news-next')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
       final enteringRight = tester.getTopLeft(wifiCard).dx;
       await tester.pumpAndSettle();
       expect(enteringRight, greaterThan(tester.getTopLeft(wifiCard).dx));
@@ -71,6 +109,7 @@ void main() {
       _expectWifiDetails(tester, wifiBody);
       await tester.tap(find.byKey(const Key('today-news-previous')));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
       final welcome = find.byKey(const ValueKey('welcome:kp-2027:v1'));
       final enteringLeft = tester.getTopLeft(welcome).dx;
       await tester.pumpAndSettle();
