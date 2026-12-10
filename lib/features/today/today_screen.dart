@@ -47,6 +47,7 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   bool _suspended = false;
   Timer? _timer;
   String? _selectedNewsId;
+  int _newsDirection = 1;
 
   @override
   void initState() {
@@ -248,13 +249,17 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
     void move(int delta) {
       final next = selected + delta;
       if (next >= 0 && next < news.length) {
-        setState(() => _selectedNewsId = news[next].id);
+        setState(() {
+          _newsDirection = delta;
+          _selectedNewsId = news[next].id;
+        });
       }
     }
 
     void dismiss(String id) {
       // Prefer the next card at this position, or the preceding one at the end.
       final remaining = news.where((item) => item.id != id).toList();
+      _newsDirection = selected < remaining.length ? 1 : -1;
       _selectedNewsId = selected == 0 || remaining.isEmpty
           ? null
           : remaining[selected.clamp(0, remaining.length - 1)].id;
@@ -296,35 +301,39 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
                             move((velocity < 0) == ltr ? 1 : -1);
                           }
                         },
-                  child: TodayNewsCard(
-                    key: ValueKey(item.id),
-                    brand: edition.brand,
-                    icon: item.id == wifiId
-                        ? Icons.wifi
-                        : Icons.rocket_launch_outlined,
-                    label: item.label,
-                    title: item.title,
-                    body: item.body,
-                    closeLabel: item.id == wifiId
-                        ? strings.venueWifiDismiss
-                        : strings.todayDismissNews,
-                    dismissKey: Key(
-                      item.id == wifiId
-                          ? 'today-dismiss-wifi'
-                          : 'today-dismiss-news',
-                    ),
-                    onDismiss: widget.onDismissNews == null
-                        ? null
-                        : () => dismiss(item.id),
-                    actionLabel: item.id == welcomeId
-                        ? strings.guideAbout
-                        : null,
-                    onAction: item.id == welcomeId ? widget.onAboutApp : null,
-                    navigation: _NewsNavigation(
-                      index: selected,
-                      count: news.length,
-                      previous: selected > 0 ? () => move(-1) : null,
-                      next: selected + 1 < news.length ? () => move(1) : null,
+                  child: _TodayNewsTransition(
+                    id: item.id,
+                    direction: _newsDirection,
+                    child: TodayNewsCard(
+                      key: ValueKey(item.id),
+                      brand: edition.brand,
+                      icon: item.id == wifiId
+                          ? Icons.wifi
+                          : Icons.rocket_launch_outlined,
+                      label: item.label,
+                      title: item.title,
+                      body: item.body,
+                      closeLabel: item.id == wifiId
+                          ? strings.venueWifiDismiss
+                          : strings.todayDismissNews,
+                      dismissKey: Key(
+                        item.id == wifiId
+                            ? 'today-dismiss-wifi'
+                            : 'today-dismiss-news',
+                      ),
+                      onDismiss: widget.onDismissNews == null
+                          ? null
+                          : () => dismiss(item.id),
+                      actionLabel: item.id == welcomeId
+                          ? strings.guideAbout
+                          : null,
+                      onAction: item.id == welcomeId ? widget.onAboutApp : null,
+                      navigation: _NewsNavigation(
+                        index: selected,
+                        count: news.length,
+                        previous: selected > 0 ? () => move(-1) : null,
+                        next: selected + 1 < news.length ? () => move(1) : null,
+                      ),
                     ),
                   ),
                 ),
@@ -557,6 +566,52 @@ class _TodayNotice extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayNewsTransition extends StatelessWidget {
+  const _TodayNewsTransition({
+    required this.id,
+    required this.direction,
+    required this.child,
+  });
+
+  final String id;
+  final int direction;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
+    const duration = Duration(milliseconds: 220);
+    const curve = Curves.easeOutCubic;
+    final logicalDirection = Directionality.of(context) == TextDirection.ltr
+        ? 1
+        : -1;
+    return AnimatedSize(
+      duration: duration,
+      curve: curve,
+      alignment: Alignment.topCenter,
+      child: ClipRect(
+        child: TweenAnimationBuilder<double>(
+          key: ValueKey('today-news-transition-$id'),
+          tween: Tween(begin: 0, end: 1),
+          duration: duration,
+          curve: curve,
+          builder: (_, progress, child) => Opacity(
+            opacity: .65 + progress * .35,
+            child: Transform.translate(
+              offset: Offset(
+                (1 - progress) * 16 * direction * logicalDirection,
+                0,
+              ),
+              child: child,
+            ),
+          ),
+          child: child,
         ),
       ),
     );

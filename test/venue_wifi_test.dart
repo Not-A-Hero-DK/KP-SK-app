@@ -11,6 +11,29 @@ const _wifiDismissKey = Key('today-dismiss-wifi');
 const _wifiQuestion = 'How do I connect to Wi-Fi?';
 
 void main() {
+  testWidgets('reduced motion switches cards without an animation', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await tester.binding.setSurfaceSize(const Size(380, 950));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ConferenceApp(store: _Favourites(), preferencesStore: _Preferences()),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('today-news-next')));
+    await tester.pump();
+    expect(find.byKey(_wifiCardKey), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('today-news-transition-venue-wifi:kp-2027:v1')),
+      findsNothing,
+    );
+  });
+
   testWidgets(
     'Today shows one news card; Wi-Fi dismissal persists independently of the FAQ',
     (tester) async {
@@ -39,12 +62,19 @@ void main() {
       expect(find.byKey(const ValueKey('today-news-dot-0')), findsOneWidget);
       expect(find.byKey(const ValueKey('today-news-dot-1')), findsOneWidget);
       await tester.tap(find.byKey(const Key('today-news-next')));
+      await tester.pump();
+      final enteringRight = tester.getTopLeft(wifiCard).dx;
       await tester.pumpAndSettle();
+      expect(enteringRight, greaterThan(tester.getTopLeft(wifiCard).dx));
       expect(find.text('Thanks for using the app!'), findsNothing);
       expect(find.descendant(of: wifiCard, matching: wifiBody), findsOneWidget);
       _expectWifiDetails(tester, wifiBody);
       await tester.tap(find.byKey(const Key('today-news-previous')));
+      await tester.pump();
+      final welcome = find.byKey(const ValueKey('welcome:kp-2027:v1'));
+      final enteringLeft = tester.getTopLeft(welcome).dx;
       await tester.pumpAndSettle();
+      expect(enteringLeft, lessThan(tester.getTopLeft(welcome).dx));
 
       const notice = TodayAnnouncement(
         id: 'friday-update',
