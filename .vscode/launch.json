@@ -20,7 +20,6 @@
       "type": "dart",
       "request": "launch",
       "program": "lib/main.dart",
-      "deviceId": "emulator-5554",
       "flutterMode": "debug",
       "toolArgs": [
         "--dart-define",
