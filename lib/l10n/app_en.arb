@@ -637,12 +637,19 @@
   "travelCallQuestions": "Call for questions",
   "travelCopyNumber": "Copy number",
   "settingsAppTextSize": "App text size",
-  "settingsAppTextSizeHint": "Make app text larger without changing your phone’s settings.",
+  "settingsAppTextSizeHint": "Set a minimum text size for this app. Larger text from your phone still takes priority.",
   "settingsDecreaseAppText": "Decrease app text size",
   "settingsIncreaseAppText": "Increase app text size",
   "settingsSystemTextSize": "System default",
   "settingsAppTextPercent": "{percent}%",
-  "settingsTextSizePreview": "Preview",
+  "settingsTextSizePreview": "Preview · approx. {size}",
+  "@settingsTextSizePreview": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "settingsTextSizeSample": "Find your next activity",
   "@settingsAppTextPercent": {
     "placeholders": {

@@ -904,18 +904,47 @@ class _LanguageOption extends StatelessWidget {
   );
 }
 
-class _AppTextSizeSetting extends StatelessWidget {
+class _AppTextSizeSetting extends StatefulWidget {
   const _AppTextSizeSetting({required this.percent, required this.onChanged});
 
   final int? percent;
   final ValueChanged<int?> onChanged;
 
   @override
+  State<_AppTextSizeSetting> createState() => _AppTextSizeSettingState();
+}
+
+class _AppTextSizeSettingState extends State<_AppTextSizeSetting>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeTextScaleFactor() {
+    setState(() {});
+  }
+
+  @override
   Widget build(BuildContext context) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final percent = widget.percent;
+    final onChanged = widget.onChanged;
     final index = appTextSizeSteps.indexOf(percent ?? 100);
+    final sampleSize = theme.textTheme.titleMedium?.fontSize ?? 16;
+    final effectivePercent =
+        (100 * MediaQuery.textScalerOf(context).scale(sampleSize) / sampleSize)
+            .round();
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -988,7 +1017,9 @@ class _AppTextSizeSetting extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    strings.settingsTextSizePreview,
+                    strings.settingsTextSizePreview(
+                      strings.settingsAppTextPercent(effectivePercent),
+                    ),
                     style: theme.textTheme.labelMedium,
                   ),
                   const SizedBox(height: 4),

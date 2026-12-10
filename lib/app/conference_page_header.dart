@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/generated/app_localizations.dart';
@@ -20,8 +21,11 @@ class ConferencePageHeader extends StatelessWidget {
   final ConferenceBrand brand;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: _buildAtWidth);
+
+  Widget _buildAtWidth(BuildContext context, BoxConstraints size) {
     final theme = Theme.of(context);
+    final compact = size.maxWidth < 360;
     final identity = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -34,22 +38,29 @@ class ConferencePageHeader extends StatelessWidget {
             style: theme.textTheme.headlineSmall?.copyWith(color: brand.white),
           ),
         ),
-        const SizedBox(height: 4),
-        SizedBox(width: 32, height: 3, child: ColoredBox(color: brand.red)),
+        if (!compact) ...[
+          const SizedBox(height: 4),
+          SizedBox(width: 32, height: 3, child: ColoredBox(color: brand.red)),
+        ],
       ],
     );
     final action = trailing;
     return ColoredBox(
       color: brand.blue,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
+        constraints: BoxConstraints(minHeight: compact ? 48 : 64),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: compact ? 4 : 8,
+          ),
           child: LayoutBuilder(
             builder: (context, constraints) {
               if (action == null) {
                 return Align(
-                  alignment: AlignmentDirectional.topStart,
+                  alignment: compact
+                      ? AlignmentDirectional.centerStart
+                      : AlignmentDirectional.topStart,
                   child: identity,
                 );
               }
@@ -68,7 +79,9 @@ class ConferencePageHeader extends StatelessWidget {
                 );
               }
               return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: compact
+                    ? CrossAxisAlignment.center
+                    : CrossAxisAlignment.start,
                 children: [
                   Expanded(child: identity),
                   const SizedBox(width: 8),
@@ -95,12 +108,14 @@ class ConferenceUpdateStamp extends StatelessWidget {
     required this.updatedAt,
     required this.color,
     this.stampKey,
+    this.useWeekday = false,
     this.edition = ConferenceEdition.kp2027,
   });
 
   final DateTime? updatedAt;
   final Color color;
   final Key? stampKey;
+  final bool useWeekday;
   final ConferenceEdition edition;
 
   @override
@@ -108,9 +123,21 @@ class ConferenceUpdateStamp extends StatelessWidget {
     final strings = AppLocalizations.of(context)!;
     final material = MaterialLocalizations.of(context);
     final updated = updatedAt == null ? null : edition.eventTime(updatedAt!);
-    final stamp = updated == null
-        ? strings.notUpdatedYet
-        : '${material.formatMediumDate(updated)} · ${material.formatTimeOfDay(TimeOfDay.fromDateTime(updated), alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context))}';
+    final String stamp;
+    if (updated == null) {
+      stamp = strings.notUpdatedYet;
+    } else {
+      final time = material.formatTimeOfDay(
+        TimeOfDay.fromDateTime(updated),
+        alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+      );
+      if (useWeekday) {
+        final day = DateFormat.E(strings.localeName).format(updated);
+        stamp = '$day ${time.replaceAll(' ', '\u00a0')}';
+      } else {
+        stamp = '${material.formatMediumDate(updated)} · $time';
+      }
+    }
     return Semantics(
       liveRegion: true,
       child: DefaultTextStyle.merge(

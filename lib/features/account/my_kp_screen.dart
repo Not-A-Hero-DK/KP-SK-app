@@ -204,7 +204,11 @@ class _MyKpScreenState extends State<MyKpScreen> {
                     constraints: BoxConstraints(
                       minHeight: constraints.maxHeight,
                     ),
-                    child: _signedOut(strings, theme),
+                    child: _signedOut(
+                      strings,
+                      theme,
+                      compact: constraints.maxWidth < 360,
+                    ),
                   ),
                 ),
               ),
@@ -336,7 +340,11 @@ class _MyKpScreenState extends State<MyKpScreen> {
     ],
   ];
 
-  Widget _signedOut(AppLocalizations strings, ThemeData theme) {
+  Widget _signedOut(
+    AppLocalizations strings,
+    ThemeData theme, {
+    required bool compact,
+  }) {
     final scheme = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     return DecoratedBox(
@@ -351,7 +359,12 @@ class _MyKpScreenState extends State<MyKpScreen> {
       ),
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            compact ? 12 : 16,
+            16,
+            compact ? 12 : 28,
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 400),
             child: Column(
@@ -367,13 +380,13 @@ class _MyKpScreenState extends State<MyKpScreen> {
                     child: Center(
                       child: Image.asset(
                         'assets/brand/kp27-space.png',
-                        width: 68,
-                        height: 68,
+                        width: compact ? 52 : 68,
+                        height: compact ? 52 : 68,
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: compact ? 8 : 12),
                 _AccountSurface(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
@@ -401,7 +414,7 @@ class _MyKpScreenState extends State<MyKpScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                SizedBox(height: compact ? 8 : 12),
                 Center(
                   child: TextButton.icon(
                     key: const Key('my-kp-browser-website'),

@@ -417,7 +417,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           chronological: layout == ProgrammeLayout.list,
           roomGrouped: layout == ProgrammeLayout.rooms,
           contentPadding: layout != ProgrammeLayout.timetable
-              ? const EdgeInsets.symmetric(horizontal: 16)
+              ? EdgeInsets.symmetric(horizontal: size.maxWidth < 360 ? 8 : 16)
               : EdgeInsets.zero,
         ),
       );
@@ -794,6 +794,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
               Flexible(
                 child: ConferenceUpdateStamp(
                   updatedAt: controller.lastOnlineRefreshAt,
+                  useWeekday: true,
                   edition: widget.edition,
                   color: brand.white,
                   stampKey: const Key('programme-last-fetch'),

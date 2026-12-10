@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:kp_sk_app/app/edition.dart';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
@@ -203,6 +205,21 @@ void main() {
     await openSettings();
     final increase = find.byKey(const Key('app-text-size-increase'));
     await scrollTo(increase);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    expect(find.text('Preview · approx. 100%'), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<Text>(find.textContaining('Preview · approx.'))
+          .map((widget) => widget.data),
+      ['Preview · approx. 160%'],
+    );
+    expect(prefs.value.appTextPercent, isNull);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    expect(find.text('Preview · approx. 100%'), findsOneWidget);
+    await scrollTo(increase);
     await tester.tap(increase);
     await tester.pumpAndSettle();
     expect(prefs.value.appTextPercent, 115);
@@ -211,6 +228,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.value.appTextPercent, 130);
     expect(MediaQuery.textScalerOf(tester.element(increase)).scale(20), 26);
+    expect(find.text('Preview · approx. 130%'), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await tester.pumpAndSettle();
+    await scrollTo(increase);
+    expect(MediaQuery.textScalerOf(tester.element(increase)).scale(20), 32);
+    expect(
+      tester
+          .widgetList<Text>(find.textContaining('Preview · approx.'))
+          .map((widget) => widget.data),
+      ['Preview · approx. 160%'],
+    );
+    expect(prefs.value.appTextPercent, 130);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
@@ -923,6 +954,53 @@ void main() {
     await tester.tap(about);
     await tester.pumpAndSettle();
     expect(credit, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('320dp main headers are compact and MyKP links fit', (
+    tester,
+  ) async {
+    // Match the shipped fonts on the narrow Android screen.
+    await tester.runAsync(() async {
+      final display = FontLoader(StitchType.displayFamily)
+        ..addFont(rootBundle.load('assets/fonts/Exo2.ttf'));
+      final body = FontLoader(StitchType.textFamily)
+        ..addFont(rootBundle.load('assets/fonts/Montserrat.ttf'));
+      await display.load();
+      await body.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _launch(tester, _MemoryStore());
+
+    final header = find.byType(ConferencePageHeader);
+    for (final tab in ['Today', 'Program', 'My KP', 'Book', 'More']) {
+      await tester.tap(find.widgetWithText(NavigationDestination, tab));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, lessThan(64), reason: tab);
+      if (tab == 'My KP') {
+        final link = find.byKey(const Key('my-kp-browser-website'));
+        final nav = find.byType(NavigationBar);
+        expect(link.hitTestable(), findsOneWidget);
+        final scroll = find.ancestor(
+          of: link,
+          matching: find.byType(Scrollable),
+        );
+        expect(
+          tester.state<ScrollableState>(scroll).position.maxScrollExtent,
+          0,
+        );
+        expect(
+          tester.getBottomLeft(link).dy,
+          lessThan(tester.getTopLeft(nav).dy),
+        );
+        final title = tester.getRect(
+          find.descendant(of: header, matching: find.text('My KP')),
+        );
+        final bar = tester.getRect(header);
+        expect(title.top - bar.top, closeTo(bar.bottom - title.bottom, 0.1));
+      }
+    }
     expect(tester.takeException(), isNull);
   });
 }
