@@ -357,6 +357,7 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
           (!savedOnly || controller.isSaved(item)) &&
           [
             item.title,
+            item.description,
             _formatLabel(item),
             _areaLabel(item),
             ...sessions.map((session) => session.location),

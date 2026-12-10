@@ -483,6 +483,55 @@ void main() {
     },
   );
 
+  testWidgets('program search matches descriptions without bypassing filters', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _start(tester, _MemoryStore());
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
+    await tester.pumpAndSettle();
+    final search = find.byType(TextField);
+    final first = find.text('Designing hopeful worlds');
+    final second = find.text('Making space for newcomers');
+    Future<void> query(String text) async {
+      await tester.enterText(search, text);
+      await tester.pumpAndSettle();
+    }
+
+    await query('LANTERN siGnal');
+    expect(first, findsOneWidget);
+    expect(second, findsNothing);
+    await query('hopeful');
+    expect(first, findsOneWidget); // Title and description match only once.
+    await query('newcomers');
+    expect(second, findsOneWidget); // No description; title still works.
+    await query('Workshop');
+    expect(second, findsOneWidget); // Existing format match.
+    await query('Design');
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget); // Existing area match.
+    await query('not present');
+    expect(first, findsNothing);
+    expect(second, findsNothing);
+
+    await query('lantern signal');
+    expect(first, findsOneWidget);
+    await tester.tap(find.byKey(const Key('programme-filter-button')));
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('programme-rooms-picker'));
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Room B'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    expect(first, findsNothing);
+    expect(second, findsNothing);
+  });
+
   testWidgets('saved activities survive a fresh launch and flag a clash', (
     tester,
   ) async {
@@ -898,7 +947,7 @@ class _ProgrammeBackend implements ConferenceApi {
       ProgrammeItem.fromJson({
         'id': id,
         'name': title,
-        'description': 'A test-only programme entry.',
+        'description': id == 1 ? 'Hopeful worlds use a lantern signal.' : '',
         'area': {'name': 'Design'},
         'format': {'name': format},
         'sessions': [
