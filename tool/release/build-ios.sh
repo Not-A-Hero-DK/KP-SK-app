@@ -13,6 +13,8 @@ fi
 : "${IOS_DISTRIBUTION_P12_PASSWORD:?Configure the iOS distribution certificate password}"
 : "${IOS_APP_STORE_PROFILE_B64:?Configure the App Store provisioning profile}"
 
+: "${KP_API_URL:?Set the production MyKP API URL}"
+
 case "${IOS_USES_NON_EXEMPT_ENCRYPTION:-}" in
   true|false) ;;
   *) echo "Set IOS_USES_NON_EXEMPT_ENCRYPTION to true or false for App Store export compliance." >&2; exit 1 ;;
@@ -56,6 +58,7 @@ fastlane ios configure_signing
 plutil -replace ITSAppUsesNonExemptEncryption -bool "$IOS_USES_NON_EXEMPT_ENCRYPTION" \
   ios/Runner/Info.plist
 flutter build ipa --release --no-pub \
+  --dart-define="KP_API_URL=$KP_API_URL" \
   --dart-define="KP_TODAY_NEWS_URL=${KP_TODAY_NEWS_URL:-}" \
   --dart-define="KP_BOOK_MANIFEST_URL=${KP_BOOK_MANIFEST_URL:-}" \
   --dart-define="KP_BOOK_CATALOG_URL=${KP_BOOK_CATALOG_URL:-}" \
