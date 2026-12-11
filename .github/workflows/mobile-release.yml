@@ -143,6 +143,7 @@ jobs:
       - uses: ./.github/actions/setup-fastlane
       - name: Sign and export IPA
         env:
+          KP_API_URL: https://mykp.knudepunkt27.dk
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
           IOS_BUNDLE_ID: ${{ vars.IOS_BUNDLE_ID }}
