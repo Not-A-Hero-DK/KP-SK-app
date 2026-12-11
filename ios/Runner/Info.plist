@@ -6,6 +6,14 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Knudepunkt 27</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
@@ -15,14 +23,6 @@
 		<string>sv</string>
 		<string>fi</string>
 	</array>
-	<key>CFBundleDisplayName</key>
-	<string>Knudepunkt 27</string>
-	<key>CFBundleExecutable</key>
-	<string>$(EXECUTABLE_NAME)</string>
-	<key>CFBundleIdentifier</key>
-	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
 	<key>CFBundleName</key>
 	<string>kp_sk_app</string>
 	<key>CFBundlePackageType</key>
@@ -35,12 +35,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
-	<key>NSCameraUsageDescription</key>
-	<string>Scan another attendee's contact QR code in Knudepunkt.</string>
-	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
-	<string>Add the Knudepunkt programme sessions that you choose to your calendar.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Add the Knudepunkt programme sessions that you choose to your calendar.</string>
+	<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+	<string>Add the Knudepunkt programme sessions that you choose to your calendar.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan another attendee's contact QR code in Knudepunkt.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect to a local Knudepunkt server during development.</string>
 	<key>UIApplicationSceneManifest</key>
