@@ -14,8 +14,9 @@ For Flutter, Android builds and browser development without host SDK setup, use
 
 ## Run locally
 
-Install [Flutter 3.50.1](https://github.com/flutter/flutter/releases/tag/3.50.1)
-and use `flutter doctor` to check your Android SDK or Xcode setup. Run these
+Install [Flutter stable](https://docs.flutter.dev/install) and use
+`flutter doctor` to check your Android SDK or Xcode setup. To update an existing
+installation, run `flutter channel stable` and then `flutter upgrade`. Run these
 commands from this directory.
 
 ```sh
@@ -119,7 +120,9 @@ flutter build ios --simulator --debug --no-codesign --no-pub
 ```
 
 Android CI uses JDK 17, Android SDK platforms 35 and 36, build tools 36.0.0,
-NDK 28.2.13676358, and CMake 3.22.1. iOS CI uses Xcode 26.6 on macOS.
+NDK 28.2.13676358, and CMake 3.22.1. iOS CI uses the macOS runner's default
+Xcode and checks the iOS SDK before building. CI resolves the current Flutter
+stable revision on each job, caches that exact revision, and logs the version.
 Keep `pubspec.lock` with dependency changes. When updating Gradle, update the
 wrapper and both checksums together.
 

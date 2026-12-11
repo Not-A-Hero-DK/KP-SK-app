@@ -1,5 +1,5 @@
 name: Set up Flutter
-description: Install the pinned Flutter SDK and the native tools for this build.
+description: Install Flutter stable and check the native tools for this build.
 inputs:
   platform:
     description: Native tooling to set up (none, android, or ios)
@@ -7,11 +7,19 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Cache pinned Flutter SDK
+    - name: Resolve current Flutter stable
+      id: flutter-stable
+      shell: bash
+      run: |
+        read -r revision ref < <(git ls-remote --exit-code \
+          https://github.com/flutter/flutter.git refs/heads/stable)
+        [[ "$revision" =~ ^[0-9a-f]{40}$ && "$ref" == refs/heads/stable ]]
+        echo "revision=$revision" >> "$GITHUB_OUTPUT"
+    - name: Cache resolved Flutter SDK
       uses: actions/cache@v6
       with:
-        path: ~/flutter-sdk-ci/flutter-3.50.1
-        key: flutter-${{ runner.os }}-${{ runner.arch }}-ae9b586f34a8443573f82ef57c3bf914a908cbf7
+        path: ~/flutter-sdk-ci/stable
+        key: flutter-stable-${{ runner.os }}-${{ runner.arch }}-${{ steps.flutter-stable.outputs.revision }}
     - name: Cache hosted Dart packages
       uses: actions/cache@v6
       with:
@@ -29,19 +37,20 @@ runs:
           ~/.gradle/caches/modules-2
         key: android-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/settings.gradle.kts', 'android/app/build.gradle.kts', 'pubspec.lock') }}
         restore-keys: android-downloads-${{ runner.os }}-${{ runner.arch }}-
-    - name: Install Flutter 3.50.1
+    - name: Install resolved Flutter stable
       shell: bash
+      env:
+        FLUTTER_REVISION: ${{ steps.flutter-stable.outputs.revision }}
       run: |
-        sdk="$HOME/flutter-sdk-ci/flutter-3.50.1"
+        sdk="$HOME/flutter-sdk-ci/stable"
         if [[ ! -d "$sdk/.git" ]]; then
           mkdir -p "$(dirname "$sdk")"
-          git init --quiet "$sdk"
-          git -C "$sdk" fetch --quiet --depth=1 https://github.com/flutter/flutter.git \
-            refs/tags/3.50.1:refs/tags/3.50.1
-          git -C "$sdk" checkout --quiet --detach refs/tags/3.50.1
+          git clone --quiet --depth=1 --branch stable \
+            https://github.com/flutter/flutter.git "$sdk"
         fi
-        test "$(git -C "$sdk" rev-parse HEAD)" = ae9b586f34a8443573f82ef57c3bf914a908cbf7
+        test "$(git -C "$sdk" rev-parse HEAD)" = "$FLUTTER_REVISION"
         echo "$sdk/bin" >> "$GITHUB_PATH"
+        "$sdk/bin/flutter" --version
     - name: Configure Android build tools
       if: inputs.platform == 'android'
       shell: bash
@@ -56,14 +65,17 @@ runs:
         printf '%s  %s\n' \
           497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7 \
           android/gradle/wrapper/gradle-wrapper.jar | sha256sum --check
-    - name: Configure Xcode 26.6
+    - name: Verify the runner's default Xcode
       if: inputs.platform == 'ios'
       shell: bash
       run: |
-        xcode_path=/Applications/Xcode_26.6.app/Contents/Developer
-        test -d "$xcode_path"
-        DEVELOPER_DIR="$xcode_path" xcodebuild -version
-        echo "DEVELOPER_DIR=$xcode_path" >> "$GITHUB_ENV"
+        xcodebuild -version
+        sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+        echo "iOS SDK: $sdk_version"
+        if (( ${sdk_version%%.*} < 26 )); then
+          echo "::error::This release needs at least the iOS 26 SDK."
+          exit 1
+        fi
     - name: Restore locked dependencies
       shell: bash
       run: flutter pub get --enforce-lockfile
