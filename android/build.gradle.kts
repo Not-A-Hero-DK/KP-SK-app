@@ -1,7 +1,12 @@
 allprojects {
     repositories {
-        google()
-        mavenCentral()
+        // Resolve Flutter engine artifacts only from the repository its plugin adds.
+        google {
+            content { excludeGroup("io.flutter") }
+        }
+        mavenCentral {
+            content { excludeGroup("io.flutter") }
+        }
     }
 }
 
