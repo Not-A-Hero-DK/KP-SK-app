@@ -55,7 +55,6 @@ jobs:
 
   ios:
     name: Build iOS simulator app
-    if: vars.IOS_PREVIEWS_ENABLED != 'false'
     runs-on: macos-26
     timeout-minutes: 35
     steps:
