@@ -18,6 +18,8 @@ permissions:
   contents: read
 
 env:
+  # The same public MyKP production backend is used on both platforms.
+  KP_API_URL: https://mykp.knudepunkt27.dk
   FASTLANE_SKIP_UPDATE_CHECK: "true"
   FASTLANE_OPT_OUT_USAGE: "true"
 
@@ -103,7 +105,6 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           RELEASE_BUILD: ${{ needs.prepare.outputs.build }}
           PLAY_PACKAGE_NAME: ${{ vars.PLAY_PACKAGE_NAME }}
-          KP_API_URL: https://mykp.knudepunkt27.dk
           KP_TODAY_NEWS_URL: ${{ vars.KP_TODAY_NEWS_URL }}
           KP_BOOK_MANIFEST_URL: ${{ vars.KP_BOOK_MANIFEST_URL }}
           KP_BOOK_CATALOG_URL: ${{ vars.KP_BOOK_CATALOG_URL }}
@@ -128,7 +129,6 @@ jobs:
 
   build-ios:
     name: Build signed iOS IPA
-    if: github.event_name == 'release' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
     needs: [prepare, quality]
     runs-on: macos-26
     environment: ios-signing
@@ -190,7 +190,7 @@ jobs:
 
   publish-ios:
     name: Stage App Store production build
-    if: github.event_name == 'release' && needs.prepare.outputs.channel == 'production' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
+    if: github.event_name == 'release' && needs.prepare.outputs.channel == 'production'
     needs: [prepare, build-ios]
     runs-on: macos-26
     environment: app-store

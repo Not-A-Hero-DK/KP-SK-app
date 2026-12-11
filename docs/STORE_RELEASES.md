@@ -3,13 +3,13 @@
 The [Mobile store release workflow](../.github/workflows/mobile-release.yml)
 checks the Flutter source from `main` or the released tag and signs the
 required builds. Each store upload waits for its own signed build. This
-workflow targets production only. Enable iOS distribution once App Store
-Connect and iOS signing are ready.
+workflow targets production only. Configure iOS signing and App Store Connect
+before publishing a GitHub Release.
 
 | GitHub action | `pubspec.yaml` | Tag | Result |
 | --- | --- | --- | --- |
-| Run workflow from `main` | `1.0.0+6` | | Signed Android App Bundle for build 6; no upload |
-| Publish a regular GitHub release | `1.0.0+6` | `v1.0.0` | Play production review (or draft when configured) and, if enabled, an App Store version with the build selected |
+| Run workflow from `main` | `1.0.0+6` | | Signed Android App Bundle and iOS IPA for build 6; no upload |
+| Publish a regular GitHub release | `1.0.0+6` | `v1.0.0` | Play production review (or draft when configured) and an App Store version with the build selected |
 
 The stores get the numeric marketing version and build number, for example
 `0.1.0 (2)`. Increase the build number across every store upload, including
@@ -25,7 +25,7 @@ without changing the listing or screenshots. It rejects a partial set and
 skips notes when no files are supplied. App Store Connect and Google Play still
 apply their own review and account requirements.
 
-A manual workflow run only builds an artifact; it has no store upload job.
+A manual workflow run builds both signed artifacts and does not upload to either store.
 For production, publish a regular GitHub Release on a matching stable tag.
 
 ## Publisher and app identity
@@ -46,7 +46,6 @@ add these repository variables.
 | --- | --- |
 | `PLAY_PACKAGE_NAME` | Permanent Android application ID. The first AAB establishes it in Play Console. |
 | `PLAY_PRODUCTION_SUBMIT_FOR_REVIEW` | Unset or `true` submits regular GitHub releases for Play production review. Set `false` to stage a production draft instead. Inspect Publishing overview for unrelated pending changes before publishing from GitHub. Google controls review and publication. |
-| `IOS_STORE_RELEASES_ENABLED` | Set to `true` when Apple signing and App Store Connect are configured. If unset or false, both the simulator preview and signed iOS builds are skipped before requesting a macOS runner. |
 | `IOS_BUNDLE_ID` | Explicit Bundle ID registered with Apple and selected on the app record. |
 | `IOS_TEAM_ID` | Apple Developer Team ID. |
 | `IOS_USES_NON_EXEMPT_ENCRYPTION` | `true` or `false` for the shipping build, based on its export compliance. Complete any related documentation in App Store Connect. |
@@ -108,7 +107,6 @@ expire or are replaced.
    trader status and provide any required verification.
    [App privacy](https://developer.apple.com/help/app-store-connect/manage-app-information/manage-app-privacy/) ·
    [EU trader status](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements/).
-6. Set `IOS_STORE_RELEASES_ENABLED` to `true` to include iOS in GitHub Releases.
 
 ## Google Play Console and Google Cloud
 
@@ -170,7 +168,7 @@ expire or are replaced.
    tag at that commit, for example `v1.0.0`. Leave **Set as a pre-release**
    unticked. Check that the Play service account has production permission
    and that unrelated changes are not pending, then publish the release.
-2. If iOS is enabled, verify the staged build number. The workflow waits
+2. Verify the staged iOS build number. The workflow waits
    for iOS processing, attaches the build to the editable App Store version,
    and selects manual publication after approval. In **App Store Connect →
    Apps → KP / SK → iOS version**, verify the build, fill in the final review

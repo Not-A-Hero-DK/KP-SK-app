@@ -131,9 +131,9 @@ wrapper and both checksums together.
 After the one-time store and signing setup, merge the version bump to `main`
 and publish a regular GitHub Release (for example `v1.0.0`). Store releases
 target production only. Android goes to Play production review by default;
-when enabled, iOS stages the build in App Store Connect for manual review.
-The manual **Mobile store release** run builds a signed Android bundle without
-uploading it to a store.
+iOS stages the build in App Store Connect for manual review.
+The manual **Mobile store release** run builds signed Android and iOS artifacts
+without uploading to either store.
 See the [store release runbook](docs/STORE_RELEASES.md) for setup and recovery.
 
 ## App translations

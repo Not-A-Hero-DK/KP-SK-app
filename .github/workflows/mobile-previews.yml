@@ -55,7 +55,6 @@ jobs:
 
   ios:
     name: Build iOS simulator app
-    if: vars.IOS_STORE_RELEASES_ENABLED == 'true'
     runs-on: macos-26
     timeout-minutes: 35
     steps:
@@ -73,6 +72,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-simulator
-          path: build/ios/iphonesimulator/ios-simulator.zip
+          path: build/ios/ios-simulator.zip
           if-no-files-found: error
           retention-days: 7
