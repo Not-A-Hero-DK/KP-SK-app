@@ -319,6 +319,7 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
                 ),
                 const SizedBox(height: 12),
                 _AboutPanel(
+                  key: const Key('about-developer-credit'),
                   children: [
                     Row(
                       children: [
@@ -365,14 +366,29 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
                       s.guideAboutIndependent,
                       style: theme.textTheme.bodyMedium,
                     ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                _AboutPanel(
+                  key: const Key('about-organizer-contact'),
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        s.guideEventContacts,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      s.guideAboutOrganizerQuestions,
+                      style: theme.textTheme.bodyMedium,
+                    ),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: TextButton(
-                        onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) => const _OrganisersScreen(),
-                          ),
-                        ),
+                        onPressed: () =>
+                            _open(context, const _OrganisersScreen()),
                         child: Text(s.guideOrganisers),
                       ),
                     ),
@@ -389,6 +405,7 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    const AppFeedbackEntry(),
                     Text(s.guideFeedbackIntro),
                     const SizedBox(height: 12),
                     FilledButton.icon(
@@ -426,7 +443,11 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
 }
 
 class _AboutPanel extends StatelessWidget {
-  const _AboutPanel({required this.children, this.highlighted = false});
+  const _AboutPanel({
+    super.key,
+    required this.children,
+    this.highlighted = false,
+  });
 
   final List<Widget> children;
   final bool highlighted;

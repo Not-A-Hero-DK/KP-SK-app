@@ -421,6 +421,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('320dp program rows fit the room and format beside the star', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final activity = _activity(1, 'Welcome Ceremony', [
+      ('2027-03-04', 'Bridge'),
+    ], format: 'Miscellaneous');
+    final controller = ProgrammeController([activity], _MemoryStore(), {});
+    addTearDown(controller.dispose);
+
+    final star = find.byKey(ValueKey('save-${activity.id}'));
+    final room = find.text('Bridge');
+    final badge = find.text('Miscellaneous');
+    Future<void> checkRow({required bool savedOnly}) async {
+      await _mount(
+        tester,
+        controller,
+        savedOnly: savedOnly,
+        showBadgeText: true,
+      );
+      final roomRect = tester.getRect(room);
+      final badgeRect = tester.getRect(badge);
+      expect(badgeRect.top, lessThan(roomRect.bottom));
+      expect(badgeRect.bottom, greaterThan(roomRect.top));
+      expect(badgeRect.left, greaterThan(roomRect.right));
+      expect(tester.getRect(star).right, 312);
+      expect(tester.getSize(star).shortestSide, greaterThanOrEqualTo(48));
+      expect(tester.takeException(), isNull);
+    }
+
+    await checkRow(savedOnly: false);
+    await tester.tap(star);
+    await tester.pumpAndSettle();
+    expect(controller.isSaved(activity), isTrue);
+    await checkRow(savedOnly: true);
+  });
+
   testWidgets('saved conflicts and no-time groups fit narrow dark large text', (
     tester,
   ) async {
@@ -1148,6 +1186,47 @@ void main() {
     expect(find.text('Could not refresh program'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     expect(find.text('No published program items yet'), findsNothing);
+  });
+
+  testWidgets('320dp program update uses one line for weekday and time', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final font = FontLoader(StitchType.textFamily)
+        ..addFont(rootBundle.load('assets/fonts/Montserrat.ttf'));
+      await font.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(320, 680));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final controller = ProgrammeController(
+      [],
+      _MemoryStore(),
+      {},
+      refreshProgramme: () async => [],
+      cacheTimestamp: () => DateTime.utc(2027, 3, 4, 15, 30),
+    );
+    addTearDown(controller.dispose);
+
+    final stamp = find.byKey(const Key('programme-last-fetch'));
+    void expectSingleLine(String value) {
+      final paragraph = tester.renderObject<RenderParagraph>(stamp);
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: value.length),
+      );
+      expect(boxes, isNotEmpty);
+      expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+      expect(tester.takeException(), isNull);
+    }
+
+    await _mount(tester, controller);
+    const english = 'Thu 4:30\u00a0PM';
+    expect(tester.widget<Text>(stamp).data, english);
+    expectSingleLine(english);
+
+    await _mount(tester, controller, locale: const Locale('da'));
+    final danish = tester.widget<Text>(stamp).data!;
+    expect(danish, matches(RegExp(r'^tors[.]? 16[.:]30$')));
+    expectSingleLine(danish);
   });
 }
 

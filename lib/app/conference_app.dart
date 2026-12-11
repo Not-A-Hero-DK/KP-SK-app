@@ -66,10 +66,10 @@ class _ConferenceAppState extends State<ConferenceApp> {
   bool _showStartupSplash = false;
   ConferenceApi? _backend;
   bool _backendReady = false;
-  late final _bookUpdates = BookScreen.configuredPreviewUpdates();
+  late final _bookUpdates = BookScreen.configuredUpdates();
   int _bookDownloadGeneration = 0;
   ProgrammeController? _controller;
-  final _reminders = ProgrammeReminderScheduler();
+  late final _reminders = ProgrammeReminderScheduler(edition: widget.edition);
   List<ProgrammeItem>? _registeredActivities;
   int _reminderAccountRequest = 0;
   int _reminderPermissionRevision = 0;
@@ -146,6 +146,7 @@ class _ConferenceAppState extends State<ConferenceApp> {
             MaterialPageRoute<void>(
               builder: (_) => OfflineDownloadsScreen(
                 programme: _controller,
+                edition: widget.edition,
                 updates: _bookUpdates,
                 onRemoved: () {
                   if (mounted) setState(() => _bookDownloadGeneration++);
@@ -584,6 +585,7 @@ class _ConferenceShellState extends State<_ConferenceShell> {
                     if (_bookOpened)
                       BookScreen(
                         key: ValueKey(widget.bookDownloadGeneration),
+                        active: _destination == _Destination.book,
                         updates: widget.bookUpdates,
                         allowMobileDownloads: widget.allowMobileDownloads,
                       )

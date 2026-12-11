@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -260,7 +261,7 @@ class NativeConferenceApi
       _timeout,
       onTimeout: () {
         request.abort();
-        throw const HttpException('Backend request timed out.');
+        throw TimeoutException('Backend request timed out.', _timeout);
       },
     );
     if (authenticated) {

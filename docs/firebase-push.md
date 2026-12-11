@@ -1,6 +1,6 @@
 # Public event push notifications
 
-Android users enable **Public Event Notifications** under **More → Settings → Notifications**. This asks for system permission and subscribes the installation to kp27-public-updates only after explicit opt-in. The bell in More opens Event updates; Today still links to the same inbox. No My KP sign-in is required.
+Android users enable **Public Event Notifications** under **More → Settings → Preferences**. This asks for system permission and subscribes the installation to kp27-public-updates only after explicit opt-in. The bell in More opens Event updates; Today still links to the same inbox. No My KP sign-in is required.
 
 - Send a notification message with a title and/or body. Android displays it in the background; the foreground shows a banner. The app keeps up to 20 received updates on the device, deduplicates messages by FCM ID, and marks them read when Event updates opens. The in-app More bell counts unread items available to the app, not all OS notifications. Delivery still depends on Android and FCM; this is not a server-synced archive.
 - The topic must carry only public notices, never personal programme changes or account details. The app does not share a token with My KP, and no booking or registration update is sent automatically.

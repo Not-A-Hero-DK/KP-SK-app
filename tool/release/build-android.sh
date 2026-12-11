@@ -27,6 +27,8 @@ unset ANDROID_UPLOAD_KEYSTORE_B64
 
 flutter build appbundle --release --no-pub \
   --dart-define="KP_TODAY_NEWS_URL=${KP_TODAY_NEWS_URL:-}" \
+  --dart-define="KP_BOOK_MANIFEST_URL=${KP_BOOK_MANIFEST_URL:-}" \
+  --dart-define="KP_BOOK_CATALOG_URL=${KP_BOOK_CATALOG_URL:-}" \
   --dart-define="KP_API_URL=${KP_API_URL:-https://mykp.knudepunkt27.dk}" \
   --build-name="$RELEASE_VERSION" --build-number="$RELEASE_BUILD"
 if ! jarsigner -J-Duser.language=en -verify build/app/outputs/bundle/release/app-release.aab |

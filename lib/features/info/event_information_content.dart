@@ -92,19 +92,3 @@ const _sectorOfficers = <(String, String)>[
   ('Production', 'Louise S., Meta Valbjørn, Moxxie Nellemann, Oliver Gunnes'),
   ('Website', 'Andreas Ekeroot, Julia Greip, Olle Nyman, Kavli'),
 ];
-
-const _crew = <(String, String)>[
-  (
-    'Bar',
-    'Asbjørn Godvin Hansen, Bjarke Feldstein, Christinna Beeken, Jakob Miehe, Katharina Klostergaard, Liv Trier Blom',
-  ),
-  ('Participant Support', 'Luca Fele, Mads Havshøj, Riley Meyer'),
-  (
-    'Production',
-    'Selina Foli-Andersen, Alaa Abdalmajid, Anna Hultengren Larsen, August Skovmand, Esben Wilstrup, Lenny Jensen, Lambda Nørbjerg, Lea Sørensen, Mikkel Christensen, Rasmus Fægri, Linus Sachksen, Sydney Mikosch, Troels Barkholt',
-  ),
-  (
-    'Safety',
-    'Alberte Kvante, Halfdan Keller Justesen, Mathias Oliver Christensen',
-  ),
-];

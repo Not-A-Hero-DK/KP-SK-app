@@ -1,10 +1,8 @@
 default_platform(:ios)
 
-def beta_release?
-  case ENV.fetch("RELEASE_CHANNEL")
-  when "beta" then true
-  when "production" then false
-  else UI.user_error!("Expected the beta or production release channel.")
+def require_production_release!
+  unless ENV.fetch("RELEASE_CHANNEL", "") == "production"
+    UI.user_error!("Store uploads are production-only.")
   end
 end
 
@@ -18,23 +16,14 @@ def app_store_key
   )
 end
 
-def internal_testflight_groups(app)
-  names = ENV.fetch("IOS_TESTFLIGHT_GROUPS").split(",").map(&:strip).reject(&:empty?).uniq
-  UI.user_error!("Set IOS_TESTFLIGHT_GROUPS to your internal TestFlight group names.") if names.empty?
-
-  groups = app.get_beta_groups.select do |group|
-    group.is_internal_group && !group.has_access_to_all_builds && names.include?(group.name)
-  end
-  missing = names - groups.map(&:name)
-  unless missing.empty?
-    UI.user_error!("Use internal TestFlight groups with automatic distribution turned off: #{missing.join(', ')}")
-  end
-  groups
-end
-
 platform :android do
   lane :publish do
-    beta = beta_release?
+    require_production_release!
+    production_submit = ENV.fetch("PLAY_PRODUCTION_SUBMIT_FOR_REVIEW", "")
+    unless ["", "false", "true"].include?(production_submit)
+      UI.user_error!("Set PLAY_PRODUCTION_SUBMIT_FOR_REVIEW to true or false.")
+    end
+    submit_for_review = production_submit != "false"
     build = ENV.fetch("RELEASE_BUILD")
     UI.user_error!("Expected a numeric Android build number.") unless build.match?(/\A[1-9]\d*\z/)
     metadata = File.expand_path("metadata/android", __dir__)
@@ -48,15 +37,15 @@ platform :android do
       package_name: ENV.fetch("PLAY_PACKAGE_NAME"),
       json_key_data: ENV.fetch("PLAY_SERVICE_ACCOUNT_JSON"),
       aab: ENV.fetch("RELEASE_AAB"),
-      track: beta ? "beta" : "production",
-      release_status: beta ? "completed" : "draft",
+      track: "production",
+      release_status: submit_for_review ? "completed" : "draft",
       skip_upload_apk: true,
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true,
       metadata_path: has_notes ? metadata : nil,
       skip_upload_changelogs: !has_notes,
-      changes_not_sent_for_review: !beta,
+      changes_not_sent_for_review: !submit_for_review,
       rescue_changes_not_sent_for_review: false
     )
   end
@@ -77,7 +66,7 @@ platform :ios do
   end
 
   lane :publish do
-    beta = beta_release?
+    require_production_release!
     key = app_store_key
     ipa = ENV.fetch("RELEASE_IPA")
     identifier = ENV.fetch("IOS_BUNDLE_ID")
@@ -86,50 +75,32 @@ platform :ios do
     app = Spaceship::ConnectAPI::App.find(identifier)
     UI.user_error!("No App Store Connect app found for #{identifier}.") unless app
 
-    if beta
-      groups = internal_testflight_groups(app)
-      upload_to_testflight(
-        api_key: key, ipa: ipa, app_identifier: identifier,
-        skip_submission: true, skip_waiting_for_build_processing: true
-      )
-    else
-      upload_to_app_store(
-        api_key: key, ipa: ipa, app_identifier: identifier,
-        app_version: version,
-        skip_metadata: true,
-        skip_screenshots: true,
-        submit_for_review: false,
-        run_precheck_before_submit: false, force: true
-      )
-    end
+    upload_to_app_store(
+      api_key: key, ipa: ipa, app_identifier: identifier,
+      app_version: version,
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: false,
+      run_precheck_before_submit: false, force: true
+    )
 
     platform = Spaceship::ConnectAPI::Platform::IOS
     build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
       app_id: app.id, platform: platform, app_version: version, build_version: build_number,
       poll_interval: 20, timeout_duration: 25 * 60, return_spaceship_testflight_build: false,
-      wait_for_build_beta_detail_processing: beta
+      wait_for_build_beta_detail_processing: false
     )
     unless build.processing_state == Spaceship::ConnectAPI::Build::ProcessingState::VALID
       UI.user_error!("App Store Connect could not process build #{build_number}: #{build.processing_state}")
     end
 
-    if beta
-      internal_state = build.build_beta_detail&.internal_build_state
-      already_testing = Spaceship::ConnectAPI::BuildBetaDetail::InternalState::IN_BETA_TESTING
-      unless build.ready_for_internal_testing? || internal_state == already_testing
-        UI.user_error!("Build #{build_number} is unavailable for internal testing. Check TestFlight for export compliance and processing details.")
-      end
-      build.add_beta_groups(beta_groups: groups)
-      UI.success("Assigned build #{build_number} to #{groups.map(&:name).join(', ')}.")
-    else
-      draft = app.get_edit_app_store_version(platform: platform)
-      unless draft && Gem::Version.new(draft.version_string) == Gem::Version.new(version)
-        UI.user_error!("Open the App Store version #{version} and select build #{build_number} in App Store Connect.")
-      end
-      release_type = Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::MANUAL
-      draft.update(attributes: { "releaseType" => release_type }) unless draft.release_type == release_type
-      draft.select_build(build_id: build.id)
-      UI.success("Selected build #{build_number} for App Store version #{version}. Submit for review in App Store Connect.")
+    draft = app.get_edit_app_store_version(platform: platform)
+    unless draft && Gem::Version.new(draft.version_string) == Gem::Version.new(version)
+      UI.user_error!("Open the App Store version #{version} and select build #{build_number} in App Store Connect.")
     end
+    release_type = Spaceship::ConnectAPI::AppStoreVersion::ReleaseType::MANUAL
+    draft.update(attributes: { "releaseType" => release_type }) unless draft.release_type == release_type
+    draft.select_build(build_id: build.id)
+    UI.success("Selected build #{build_number} for App Store version #{version}. Submit for review in App Store Connect.")
   end
 end

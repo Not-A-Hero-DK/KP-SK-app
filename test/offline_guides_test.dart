@@ -15,13 +15,13 @@ void main() {
   ) async {
     final opened = _captureLinks(tester);
     await _mount(tester);
-    await _open(tester, 'Meals & practical essentials');
+    await _open(tester, 'Meals & Practicals');
 
     expect(opened, isEmpty);
     final header = find.byType(GuidePageHeader);
     final title = find.descendant(
       of: header,
-      matching: find.text('Meals & practical essentials'),
+      matching: find.text('Meals & Practicals'),
     );
     expect(tester.widget<Text>(title).style?.color, ConferenceBrand.kp27.white);
     expect(
@@ -114,6 +114,17 @@ void main() {
     'accessibility details and website action fit 320px and 200% text',
     (tester) async {
       final opened = _captureLinks(tester);
+      final copied = <String>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied.add(call.arguments['text'] as String);
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await _mount(tester, size: const Size(320, 720), dark: true);
@@ -157,7 +168,17 @@ void main() {
 
       expect(find.text(_source), findsNothing);
       expect(find.byTooltip('Copy official source link'), findsNothing);
-      await tester.tap(find.text('info@knudepunkt27.dk'));
+      final email = find.byKey(const Key('accessibility-contact-email'));
+      final copy = find.byKey(const Key('accessibility-contact-copy'));
+      await tester.ensureVisible(email);
+      expect(tester.getSize(copy).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(copy).height, greaterThanOrEqualTo(48));
+      expect(tester.getCenter(email).dy, closeTo(tester.getCenter(copy).dy, 1));
+      await tester.tap(copy);
+      await tester.pumpAndSettle();
+      expect(copied, ['info@knudepunkt27.dk']);
+      expect(opened, isEmpty);
+      await tester.tap(email);
       await tester.pumpAndSettle();
       expect(opened.last, 'mailto:info@knudepunkt27.dk');
       expect(find.byKey(_guideLink).hitTestable(), findsOneWidget);

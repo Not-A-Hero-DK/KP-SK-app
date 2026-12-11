@@ -14,8 +14,9 @@ For Flutter, Android builds and browser development without host SDK setup, use
 
 ## Run locally
 
-Install [Flutter 3.50.1](https://github.com/flutter/flutter/releases/tag/3.50.1)
-and use `flutter doctor` to check your Android SDK or Xcode setup. Run these
+Install [Flutter stable](https://docs.flutter.dev/install) and use
+`flutter doctor` to check your Android SDK or Xcode setup. To update an existing
+installation, run `flutter channel stable` and then `flutter upgrade`. Run these
 commands from this directory.
 
 ```sh
@@ -74,7 +75,7 @@ With Django running at `http://localhost:8000`, build and serve the app from
 this repo:
 
 ```sh
-flutter build web --dart-define=KP_WEB_LIVE=true --dart-define=KP_BOOK_PREVIEW=true
+flutter build web --dart-define=KP_WEB_LIVE=true
 python tool/kp_web_dev.py
 ```
 
@@ -82,30 +83,20 @@ Open [the local browser preview](http://127.0.0.1:8080/). This local helper keep
 programme and sign-in on the same origin. Plain `flutter run -d chrome` does
 not connect to Django.
 
-
 ### Try the offline Book reader
 
-Native debug builds show a clearly marked **Pride and Prejudice** placeholder
-in **Book**. The official book still shows as unpublished in ordinary release
-builds. To enable the preview in a release-mode browser build, pass
-`--dart-define=KP_BOOK_PREVIEW=true` as shown above. The placeholder is an
-unmodified, credited Standard Ebooks EPUB and needs no sign-in or download
+The app does not bundle a book. Without a configured manifest, **Book**
+shows the unpublished state in debug and release builds.
 
-after the app itself is loaded.
+To try an on-demand download locally, run **python tool/kp_book_preview.py**
+and rebuild with:
 
-To test a newer edition in the browser, run `python tool/kp_book_preview.py`
-in another terminal, and add this flag to the web build above:
+    --dart-define=KP_BOOK_MANIFEST_URL=http://127.0.0.1:8081/manifest.json
 
-```sh
---dart-define=KP_BOOK_MANIFEST_URL=http://127.0.0.1:8081/manifest.json
-```
-
-Open **Book → Check for updates → Update**. The test server generates a
-distinct second revision with a marker at the end of Chapter I. On an Android
-emulator, forward port 8081 with `adb reverse tcp:8081 tcp:8081` to use the
-same manifest URL. For a deployed test, use a trusted HTTPS manifest with
-`schema`, monotonic `revision`, same-origin `url`, `bytes` and `sha256`.
-Updates are manual; no background publishing service is configured.
+Open **Book → Check for updates → Download**. The first action fetches only
+the metadata; the second saves the synthetic EPUB for offline reading.
+See [Book download configuration](lib/features/book/README.md) for the
+manifest format and release setup.
 
 ## Checks
 
@@ -129,18 +120,20 @@ flutter build ios --simulator --debug --no-codesign --no-pub
 ```
 
 Android CI uses JDK 17, Android SDK platforms 35 and 36, build tools 36.0.0,
-NDK 28.2.13676358, and CMake 3.22.1. iOS CI uses Xcode 26.6 on macOS.
+NDK 28.2.13676358, and CMake 3.22.1. iOS CI uses the macOS runner's default
+Xcode and checks the iOS SDK before building. CI resolves the current Flutter
+stable revision on each job, caches that exact revision, and logs the version.
 Keep `pubspec.lock` with dependency changes. When updating Gradle, update the
 wrapper and both checksums together.
 
 ## Store releases
 
 After the one-time store and signing setup, merge the version bump to `main`
-and publish a GitHub Release. Prereleases go to Play Open Testing and to
-the configured TestFlight groups when iOS distribution is enabled. Stable
-releases stage builds in the enabled stores for you to submit for review.
-The manual **Mobile store release** run builds the first signed Android
-bundle for manual upload to Play Console.
+and publish a regular GitHub Release (for example `v1.0.0`). Store releases
+target production only. Android goes to Play production review by default;
+when enabled, iOS stages the build in App Store Connect for manual review.
+The manual **Mobile store release** run builds a signed Android bundle without
+uploading it to a store.
 See the [store release runbook](docs/STORE_RELEASES.md) for setup and recovery.
 
 ## App translations

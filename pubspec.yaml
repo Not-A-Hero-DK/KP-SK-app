@@ -1,7 +1,7 @@
 name: kp_sk_app
 description: The Knutepunkt, Knudepunkt and Solmukohta conference companion.
 publish_to: 'none'
-version: 0.1.0-beta.5+5
+version: 1.0.0+6
 
 environment:
   sdk: ^3.14.0
@@ -31,6 +31,8 @@ dependencies:
   flutter_local_notifications: ^22.0.1
   timezone: ^0.11.2
   firebase_messaging: ^17.1.0
+  pdfrx: ^3.6.0
+  firebase_remote_config: ^7.1.0
 
 dev_dependencies:
   flutter_test:
@@ -42,12 +44,12 @@ flutter:
   uses-material-design: true
   assets:
     - assets/venue/
+    - assets/book_catalog.json
     - assets/programme/
     - assets/contact_brands/
     - assets/brand/kp27-space.png
     - assets/brand/not-a-hero.svg
     - assets/flags/
-    - assets/book/preview.epub
     - assets/fonts/OFL-Exo2.txt
     - assets/fonts/OFL-Montserrat.txt
     - assets/fonts/OFL-CrimsonPro.txt

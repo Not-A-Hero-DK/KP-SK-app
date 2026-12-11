@@ -248,29 +248,6 @@ class _VenueMapsScreenState extends State<VenueMapsScreen> {
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 6),
-                            child: Text.rich(
-                              TextSpan(
-                                children: [
-                                  WidgetSpan(
-                                    alignment: PlaceholderAlignment.middle,
-                                    child: Icon(
-                                      Icons.offline_pin_outlined,
-                                      size: 16,
-                                      color: roles.primary,
-                                    ),
-                                  ),
-                                  TextSpan(
-                                    text: '  ${strings.venueOfflineMap}',
-                                  ),
-                                ],
-                              ),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: roles.primary,
-                              ),
-                            ),
-                          ),
                           Card(
                             margin: EdgeInsets.zero,
                             clipBehavior: Clip.antiAlias,
@@ -325,35 +302,21 @@ class _VenueMapsScreenState extends State<VenueMapsScreen> {
                     openLink: widget.openLink,
                   )
                 else
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      OutlinedButton.icon(
-                        onPressed: () => _openVenueLink(
-                          context,
-                          _venueDirections(_building),
-                          widget.openLink,
-                        ),
-                        icon: const Icon(Icons.directions_outlined),
-                        label: Text(
-                          _building == _VenueBuilding.hotel
-                              ? strings.venueHostelWalk
-                              : strings.travelDirections,
-                        ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openVenueLink(
+                        context,
+                        _venueDirections(_building),
+                        widget.openLink,
                       ),
-                      TextButton.icon(
-                        key: const Key('venue-area-action'),
-                        onPressed: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                _VenueAreaScreen(openLink: widget.openLink),
-                          ),
-                        ),
-                        icon: const Icon(Icons.public),
-                        label: Text(strings.campusOverviewTitle),
+                      icon: const Icon(Icons.directions_outlined),
+                      label: Text(
+                        _building == _VenueBuilding.hotel
+                            ? strings.venueHostelWalk
+                            : strings.travelDirections,
                       ),
-                    ],
+                    ),
                   ),
               ],
             ),
@@ -475,66 +438,6 @@ class _AccommodationMapPanel extends StatelessWidget {
               ],
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _VenueAreaScreen extends StatelessWidget {
-  const _VenueAreaScreen({this.openLink});
-  final Future<bool> Function(Uri)? openLink;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: guideAppBar(context, title: Text(s.campusOverviewTitle)),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 740),
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                Text(s.campusGoogleMapOnline),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final (label, layer) in [
-                      (s.campusMapLayer, 'roadmap'),
-                      (s.campusSatelliteLayer, 'satellite'),
-                    ])
-                      OutlinedButton.icon(
-                        onPressed: () => _openVenueLink(
-                          context,
-                          Uri.https('www.google.com', '/maps/@', {
-                            'api': '1',
-                            'map_action': 'map',
-                            'center': '55.4748,9.1186',
-                            'zoom': '16',
-                            'basemap': layer,
-                          }),
-                          openLink,
-                        ),
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(label),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                for (final building in _VenueBuilding.values) ...[
-                  const Divider(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: _VenuePlaceHeading(building: building),
-                  ),
-                ],
-              ],
-            ),
-          ),
         ),
       ),
     );

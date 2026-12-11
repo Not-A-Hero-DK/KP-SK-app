@@ -21,8 +21,8 @@ void main() {
     expect(method(dantaxi, 'Visa/Dankort'), findsOneWidget);
     expect(method(dantaxi, 'MobilePay'), findsOneWidget);
     expect(method(dantaxi, 'Cash (DKK)'), findsOneWidget);
-    expect(method(dantaxi, 'Apple Pay'), findsNothing);
-    expect(method(dantaxi, 'Google Pay'), findsNothing);
+    expect(method(dantaxi, 'Apple Pay'), findsOneWidget);
+    expect(method(dantaxi, 'Google Pay'), findsOneWidget);
 
     await tester.scrollUntilVisible(fonix, 120);
     for (final name in [

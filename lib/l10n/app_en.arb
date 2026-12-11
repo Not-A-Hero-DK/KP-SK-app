@@ -10,11 +10,10 @@
   "guideQuietSupportDetails": "If you would rather talk to someone, the safety hosts have a separate room.",
   "guideContactCopyAction": "Copy",
   "guideMealsSunday": "Sunday",
-  "guideSafetyPolicies": "Safety policies",
+  "guideSafetyPolicies": "Safety Policies",
   "guideOpenLinkFailed": "Could not open this link on this device.",
   "venueFullscreen": "Open full screen",
   "venueRotateMap": "Rotate map",
-  "venueOfflineMap": "Offline map",
   "guideSafetyOnSite": "Safety on site",
   "guideSafetyHosts": "Safety hosts",
   "guideQuietSpaces": "Quiet spaces",
@@ -26,7 +25,7 @@
   "guideEdition": "2027 Edition",
   "guideLicences": "Open-source licenses",
   "guideTravel": "Travel to Vejen",
-  "guideMeals": "Meals & practical essentials",
+  "guideMeals": "Meals & Practicals",
   "guideAccessibility": "Accessibility guide",
   "guideCopyEmail": "Copy contact email",
   "guideCopySource": "Copy official source link",
@@ -40,14 +39,29 @@
   "contactShowMyQr": "Show my QR code",
   "contactQrTapToEnlarge": "Tap the QR code to enlarge it",
   "todayWordmark": "Knudepunkt · {year}",
-  "@todayWordmark": {"placeholders":{"year":{"type":"int"}}},
+  "@todayWordmark": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
   "todayNewsLabel": "News",
   "todayWelcomeLabel": "App note",
   "todayWelcomeTitle": "Thanks for using the app!",
   "todayWelcomeBody": "Thanks for installing the Knudepunkt app. What works well, and what would you like to see added or improved? To tell me, go to About the app and choose Send feedback by email.",
   "todayDismissNews": "Dismiss news",
   "todayLocalTime": "{date} · {time} CET",
-  "@todayLocalTime": {"placeholders":{"date":{"type":"String"},"time":{"type":"String"}}},
+  "@todayLocalTime": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "offlineVenueMaps": "Venue & room maps",
   "offlineMapsUnavailable": "No floor plans are bundled in this build.",
   "offlineMapsIncluded": "The sports center and hotel floor plans work offline.",
@@ -55,12 +69,8 @@
   "groundFloor": "Ground floor",
   "basementFloor": "Basement",
   "venueHotelFirstFloor": "First floor",
-  "campusOverviewTitle": "Area map",
   "campusMainVenue": "Main venue",
   "campusParking": "Main-venue parking",
-  "campusGoogleMapOnline": "Choose a view to open online in Google Maps.",
-  "campusMapLayer": "Map",
-  "campusSatelliteLayer": "Satellite",
   "venueHotelTab": "Hotel",
   "venueHostelTab": "Danhostel",
   "venueHostelRouteSummary": "About 150 m from the main venue along paved paths.",
@@ -104,6 +114,9 @@
   "offlineDownloadsDeleteConfirm": "Remove this file from this device? You can download it again when available.",
   "offlineDownloadsDeleteFailed": "Could not remove the download. Try again.",
   "signInCredentials": "Use the same email address and password you use to sign in to My KP.",
+  "myKpLoginTitle": "MyKP Login",
+  "myKpLoginAction": "Log in",
+  "myKpForgotPassword": "Forgot password?",
   "signInBrowser": "Open MyKP Website",
   "lastUpdated": "Last updated",
   "travelViewMenu": "Menu",
@@ -113,7 +126,13 @@
   "guidePushPermissionDenied": "Allow notifications for Knudepunkt in your device settings to receive updates.",
   "guidePushChangeFailed": "Could not change event notifications. Check your connection and try again.",
   "guideUnreadPushUpdates": "{count, plural, one{Event updates, 1 unread} other{Event updates, {count} unread}}",
-  "@guideUnreadPushUpdates": {"placeholders": {"count": {"type": "int"}}},
+  "@guideUnreadPushUpdates": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "guidePushEmpty": "No event updates received.",
   "allowMobileDownloads": "Download on Mobile Data",
   "allowMobileDownloadsHint": "Allow downloads when Wi-Fi isn't available.",
@@ -136,10 +155,40 @@
   "programmeReminderMinutes": "{minutes} min",
   "programmeReminderHours": "{hours} h",
   "programmeReminderHourAndMinutes": "{hours} h {minutes} min",
-  "@programmeReminderBody": {"placeholders":{"time":{"type":"String"},"room":{"type":"String"}}},
-  "@programmeReminderMinutes": {"placeholders":{"minutes":{"type":"int"}}},
-  "@programmeReminderHours": {"placeholders":{"hours":{"type":"int"}}},
-  "@programmeReminderHourAndMinutes": {"placeholders":{"hours":{"type":"int"},"minutes":{"type":"int"}}},
+  "@programmeReminderBody": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "room": {
+        "type": "String"
+      }
+    }
+  },
+  "@programmeReminderMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@programmeReminderHours": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      }
+    }
+  },
+  "@programmeReminderHourAndMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
   "contactMessagingApps": "Messaging apps",
   "contactSocialProfiles": "Social profiles",
   "contactOtherLinks": "Other links and details",
@@ -171,10 +220,22 @@
   "filterMatchNote": "An activity can match any selected option within each group. It must match all groups you filter.",
   "applyProgrammeFilters": "Apply filters",
   "activeProgrammeFilters": "Filter ({count})",
-  "@activeProgrammeFilters": {"placeholders": {"count": {"type": "int"}}},
+  "@activeProgrammeFilters": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "programmeAllTab": "All",
   "programmeSavedTab": "My Schedule ({count})",
-  "@programmeSavedTab": {"placeholders": {"count": {"type": "int"}}},
+  "@programmeSavedTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "programmeFilterRooms": "Room",
   "programmeRefreshHeading": "Could not refresh program",
   "programmeUnavailableHeading": "Program unavailable",
@@ -188,11 +249,23 @@
   "aboutProgrammeActivity": "About this activity",
   "programmeUnscheduledDetail": "You can save this activity now and check again for times and rooms.",
   "programmeSessionCount": "{count, plural, one{1 session} other{{count} sessions}}",
-  "@programmeSessionCount": {"placeholders": {"count": {"type": "int"}}},
+  "@programmeSessionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "timetable": "Timetable",
   "timetableStarts": "Time",
   "timetableDate": "Room timetable · {date}",
-  "@timetableDate": {"placeholders": {"date": {"type": "String"}}},
+  "@timetableDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "unpublishedRoom": "Room not published",
   "activitiesWithoutTimes": "Activities without a session time",
   "scheduleNotPublished": "The schedule has not been published yet.",
@@ -214,7 +287,7 @@
   "favourites": "Favorites",
   "registeredSessions": "Registered sessions",
   "noRegisteredSessions": "No published sessions are assigned to your account.",
-  "searchProgramme": "Search titles, formats or rooms",
+  "searchProgramme": "Search titles, descriptions or rooms",
   "browseProgramme": "Browse program",
   "mainVenue": "Vejen · 4–7 March",
   "edition": "2027 EDITION",
@@ -223,9 +296,21 @@
   "bookPending": "The 2027 edition will appear here when the book team publishes it.",
   "developmentCredit": "Developed by Not A Hero",
   "saveSession": "Save {title}",
-  "@saveSession": {"placeholders": {"title": {"type": "String"}}},
+  "@saveSession": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "removeSession": "Remove {title} from saved activities",
-  "@removeSession": {"placeholders": {"title": {"type": "String"}}},
+  "@removeSession": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "saveActivity": "Save activity",
   "removeSavedActivity": "Remove from My Schedule",
   "emptyProgramme": "No activities match these filters.",
@@ -263,7 +348,13 @@
   "unassignedPurchase": "Unassigned",
   "savedActivitiesLoadError": "Could not open saved activities.",
   "complexity": "Complexity {rating}/5",
-  "@complexity": {"placeholders": {"rating": {"type": "int"}}},
+  "@complexity": {
+    "placeholders": {
+      "rating": {
+        "type": "int"
+      }
+    }
+  },
   "programmeComplexityLabel": "Complexity",
   "programmeInteractionLabel": "Interaction",
   "programmeComplexityHelp": "Complexity is how much prior knowledge or practice you need to get the most out of the activity.",
@@ -273,7 +364,13 @@
   "programmeInteractionLow": "1: Mostly listen, watch or work independently.",
   "programmeInteractionHigh": "5: Active participation is essential for most of the activity.",
   "interaction": "Interaction {rating}/5",
-  "@interaction": {"placeholders": {"rating": {"type": "int"}}},
+  "@interaction": {
+    "placeholders": {
+      "rating": {
+        "type": "int"
+      }
+    }
+  },
   "presentation": "Presentation",
   "panel": "Panel",
   "conversation": "Conversation",
@@ -286,17 +383,16 @@
   "navigation": "Navigation",
   "research": "Research",
   "settingsOfflineDownloads": "Offline downloads",
-  "bookCurrentTest": "This is the newest test edition.",
-  "bookCheckFailed": "Could not check for updates. The offline copy is still available.",
-  "bookUpdated": "Updated and saved for offline reading.",
-  "bookUpdateFailed": "Could not save this update. The offline copy is still available.",
-  "bookOpenFailed": "The offline test book could not be opened.",
+  "bookCurrentRevision": "You have the latest edition.",
+  "bookCheckFailed": "Could not check for the book. Try again.",
+  "bookUpdated": "Saved for offline reading.",
+  "bookUpdateFailed": "Could not save the book. Try again.",
   "bookOpening": "Opening offline book.",
   "bookEditionLabel": "2027 Edition",
   "bookEditionTitle": "The Knudepunkt 2027 Book",
   "bookEditionSummary": "Essays, design reflections and community perspectives from Spaceship Knudepunkt.",
   "bookAvailableOffline": "Available offline",
-  "bookTestLabel": "Test EPUB · Not the conference book",
+  "bookDownload": "Download",
   "bookLastOpened": "Last opened: {title}",
   "@bookLastOpened": {
     "placeholders": {
@@ -305,7 +401,7 @@
       }
     }
   },
-  "bookRevisionAvailable": "Test revision v{revision} available",
+  "bookRevisionAvailable": "Edition v{revision} available",
   "@bookRevisionAvailable": {
     "placeholders": {
       "revision": {
@@ -317,7 +413,7 @@
   "bookContinue": "Continue reading",
   "bookReadOffline": "Read offline",
   "bookContents": "Contents",
-  "bookChecking": "Checking or downloading test EPUB",
+  "bookChecking": "Checking or downloading the book",
   "bookCheckUpdates": "Check for updates",
   "bookContentsBookmarks": "Contents & bookmarks",
   "bookRemoveBookmark": "Remove bookmark",
@@ -365,7 +461,7 @@
   "programmeViewMenu": "View program as",
   "programmeEnglishNotice": "The program is shown in English.",
   "guideAppVersion": "Version",
-  "guideAboutIndependent": "This app is developed independently of the event organizers. For venue, ticket, or program questions, contact the organizers.",
+  "guideAboutIndependent": "This app is developed independently of the event organizers.",
   "guideFeedbackSection": "App feedback",
   "guideFeedbackIntro": "Use email if you'd like a reply from the developer.",
   "guideFeedback": "Send feedback by email",
@@ -427,18 +523,30 @@
   "guideFaqOnSite": "On site",
   "guideFaqStay": "Accommodation",
   "guideFaqTickets": "Tickets & extras",
-  "guideOfficialFaq": "Official FAQ",
-  "guideOfficialOrganisers": "Full organizer credits",
-  "guideFaqLanguageNote": "The FAQ answers are in English and are available offline.",
+  "guideOfficialFaq": "FAQ",
+  "guideOfficialOrganisers": "Full Organizer Credits",
+  "guideFaqLanguageNote": "The other FAQ answers are in English. All answers are available offline.",
   "todayComingUp": "Coming up",
   "todayNothingComingUp": "No activities start in the next hour.",
   "todaySessionProgress": "{percent}% elapsed",
-  "@todaySessionProgress": {"placeholders": {"percent": {"type": "int"}}},
+  "@todaySessionProgress": {
+    "placeholders": {
+      "percent": {
+        "type": "int"
+      }
+    }
+  },
   "todayNothingOnNow": "Nothing is going on right now.",
   "todayCheckBackOn": "Knudepunkt starts on {date}. Check back during the event to see what’s on.",
   "todayEventEnded": "Knudepunkt has ended.",
   "todayNoUpcoming": "There are no upcoming activities.",
-  "@todayCheckBackOn": {"placeholders":{"date":{"type":"String"}}},
+  "@todayCheckBackOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "programmePastEvents": "Past events",
   "programmeDisplayOptions": "Display options",
   "programmeShowHourSeparators": "Show hourly separators",
@@ -446,7 +554,14 @@
   "programmeRoomNoResults": "No matching rooms",
   "programmeRoomsSelected": "{count} selected",
   "programmeNoRoomSelection": "All rooms",
-  "@programmeRoomsSelected": {"placeholders":{"count":{"type":"int","format":"decimalPattern"}}},
+  "@programmeRoomsSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
   "programmeRoomDone": "Done",
   "programmeClearRooms": "Clear",
   "guideOfflineWebsite": "Open official website",
@@ -522,12 +637,19 @@
   "travelCallQuestions": "Call for questions",
   "travelCopyNumber": "Copy number",
   "settingsAppTextSize": "App text size",
-  "settingsAppTextSizeHint": "Make app text larger without changing your phone’s settings.",
+  "settingsAppTextSizeHint": "Set a minimum text size for this app. Larger text from your phone still takes priority.",
   "settingsDecreaseAppText": "Decrease app text size",
   "settingsIncreaseAppText": "Increase app text size",
   "settingsSystemTextSize": "System default",
   "settingsAppTextPercent": "{percent}%",
-  "settingsTextSizePreview": "Preview",
+  "settingsTextSizePreview": "Preview · approx. {size}",
+  "@settingsTextSizePreview": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
   "settingsTextSizeSample": "Find your next activity",
   "@settingsAppTextPercent": {
     "placeholders": {
@@ -555,7 +677,7 @@
   "offlineStatusTitle": "Offline status",
   "offlineProgrammeSavedAt": "Program last saved: {dateTime}",
   "offlineBookStorage": "Downloaded books",
-  "offlineBookStorageUsage": "Total book file size: {size}. Books bundled with the app are not counted.",
+  "offlineBookStorageUsage": "Total book file size: {size}.",
   "offlineMapsInWebBuild": "Maps are included, but offline access is not guaranteed in a browser.",
   "offlineMapsStatusUnknown": "Could not check which maps are available.",
   "@offlineProgrammeSavedAt": {
@@ -579,5 +701,102 @@
   "travelNoMobilePay": "No MobilePay",
   "travelSmsBookingHint": "Include your name, pickup address and time, and number of passengers. Nothing is sent until you send it yourself. If the draft is empty, paste the SMS template.",
   "travelCopySmsTemplate": "Copy SMS template",
-  "travelSmsBookingTemplate": "Name:\nPickup address:\nPickup time:\nNumber of passengers:"
+  "travelSmsBookingTemplate": "Name:\nPickup address:\nPickup time:\nNumber of passengers:",
+  "guideAboutOrganizerQuestions": "For venue, ticket, or program questions, contact the organizers.",
+  "venueWifiTitle": "Wi-Fi at the venue",
+  "venueWifiDismiss": "Dismiss Wi-Fi card",
+  "venueWifiQuestion": "How do I connect to Wi-Fi?",
+  "venueWifiNoPassword": "Both networks are open. No password is needed.",
+  "venueWifiOneLocation": "{network} — {place} only.",
+  "venueWifiTwoLocations": "{network} — {firstPlace} and {secondPlace}.",
+  "@venueWifiOneLocation": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
+    }
+  },
+  "@venueWifiTwoLocations": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      },
+      "firstPlace": {
+        "type": "String"
+      },
+      "secondPlace": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsNotificationTesting": "Notification Testing",
+  "kpRequestTimedOut": "The request took too long. Try again.",
+  "kpSavedAccountShown": "Showing the last account details loaded.",
+  "bookShowListView": "Show list view",
+  "bookShowCoverView": "Show cover view",
+  "bookCoverLoading": "Loading book cover",
+  "offlineBookCovers": "Cached book covers",
+  "offlineClearBookCovers": "Clear cover cache",
+  "offlineClearBookCoversPrompt": "Remove all saved book covers? Downloaded books are not affected.",
+  "bookPdfSaved": "Saved offline",
+  "bookPdfOpenBook": "Open book",
+  "bookPdfSaveToPhone": "Save to phone",
+  "bookGetBook": "Get Book",
+  "bookPdfDownloadToPhone": "Download to phone",
+  "bookPdfExported": "PDF saved to your files.",
+  "bookPdfExportFailed": "Could not save the PDF. Try again.",
+  "bookPdfNotDownloaded": "Not downloaded",
+  "bookPdfDownloading": "Downloading PDF",
+  "bookPdfSourceWebsite": "Open source website",
+  "bookPdfSearch": "Search in book",
+  "bookPdfCloseSearch": "Close search",
+  "bookPdfSearching": "Searching…",
+  "bookPdfNoMatches": "No matches. Scanned pages may not contain searchable text.",
+  "bookPdfSearchFailed": "Could not search this PDF.",
+  "bookPdfPrevMatch": "Previous match",
+  "bookPdfNextMatch": "Next match",
+  "bookPdfMatchCount": "{current} of {total}",
+  "@bookPdfMatchCount": {"placeholders":{"current":{"type":"int"},"total":{"type":"int"}}},
+  "bookPdfOriginalContents": "Open contents page in PDF",
+  "bookPdfNoContents": "This PDF has no chapter navigation.",
+  "bookPdfContentsError": "Could not read the PDF contents.",
+  "bookPdfPreviousPage": "Previous page",
+  "bookPdfNextPage": "Next page",
+  "bookPdfPageNumber": "Page {page} of {total}",
+  "offlineBookDeleteNamed": "Remove {title} from this device? The book stays in the catalog and can be downloaded again.",
+  "@bookPdfPageNumber": {"placeholders": {"page": {"type": "int"}, "total": {"type": "int"}}},
+  "@offlineBookDeleteNamed": {"placeholders": {"title": {"type": "String"}}},
+  "bookArchiveTitle": "Book archive",
+  "bookArchiveIntro": "Download available editions as PDFs and read them offline. Source links open in your browser.",
+  "bookArchiveReadPdf": "Read PDF",
+  "bookArchiveRefresh": "Refresh archive",
+  "bookArchiveRefreshFailed": "Could not update the archive. Showing the saved list when available.",
+  "bookArchiveEmpty": "No books to show.",
+  "bookArchiveSource": "External source",
+  "bookArchiveUnavailable": "No digital edition",
+  "bookArchiveForthcoming": "Forthcoming",
+  "bookArchiveOpenSource": "Open source for {title}",
+  "@bookArchiveOpenSource": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "appFeedbackFormTitle": "Write feedback in the app",
+  "appFeedbackFormIntro": "No sign-in or email address is needed. Please leave out names and contact details.",
+  "appFeedbackMessage": "Your feedback",
+  "appFeedbackIncludeDetails": "Include app details",
+  "appFeedbackDetailsExplanation": "If selected, the platform, app version and build shown below are sent with your message.",
+  "appFeedbackSubmit": "Send feedback",
+  "appFeedbackValidation": "Write between 1 and 2,000 characters.",
+  "appFeedbackReceived": "Thanks for your feedback. It was received.",
+  "appFeedbackNotConfirmed": "We couldn't confirm delivery. Your message is still here if you'd like to try again.",
+  "appFeedbackRateLimited": "Too many submissions. Wait a little before trying again.",
+  "programmeStatusUpcoming": "Upcoming",
+  "programmeStatusInProgress": "In progress",
+  "programmeStatusEnded": "Ended"
 }

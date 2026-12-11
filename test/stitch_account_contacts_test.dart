@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
@@ -7,11 +9,59 @@ import 'package:kp_sk_app/features/backend/conference_api.dart';
 import 'package:kp_sk_app/features/contacts/contact_share_screen.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
+import 'package:kp_sk_app/l10n/conference_localizations.dart';
 import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 void main() {
+  testWidgets('a failed account refresh keeps account content and can retry', (
+    tester,
+  ) async {
+    final api = _AccountApi();
+    final programme = ProgrammeController([], _Favourites(), {});
+    addTearDown(programme.dispose);
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+
+    await tester.pumpWidget(
+      _app(
+        ListenableBuilder(
+          listenable: active,
+          builder: (context, child) => MyKpScreen(
+            api: api,
+            edition: ConferenceEdition.kp2027,
+            programme: programme,
+            active: active.value,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Test badge'), findsOneWidget);
+
+    api.loadFailure = TimeoutException('Internal test detail');
+    active.value = false;
+    await tester.pumpAndSettle();
+    active.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Test badge'), findsOneWidget);
+    expect(find.text('The request took too long. Try again.'), findsOneWidget);
+    expect(
+      find.text('Showing the last account details loaded.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Internal test detail'), findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+
+    api.loadFailure = null;
+    final retry = find.widgetWithText(TextButton, 'Try again');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(find.text('Test badge'), findsOneWidget);
+    expect(find.text('Showing the last account details loaded.'), findsNothing);
+  });
   testWidgets('expired My KP removes private rows and shows sign-in again', (
     tester,
   ) async {
@@ -162,6 +212,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('My Schedule (0 saved)'), findsNothing);
+      expect(find.text('Last updated'), findsNothing);
+      expect(find.byTooltip('Refresh My KP'), findsNothing);
       expect(
         find.text(
           'Use the same email address and password you use to sign in to My KP.',
@@ -207,10 +259,59 @@ void main() {
       await tester.ensureVisible(browser);
       await tester.tap(browser);
       await tester.pumpAndSettle();
-      expect(opened, ['https://mykp.knudepunkt27.dk/']);
+      final reset = find.byKey(const Key('my-kp-password-reset'));
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(opened, [
+        'https://mykp.knudepunkt27.dk/accounts/login/',
+        'https://mykp.knudepunkt27.dk/accounts/password_reset/',
+      ]);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Danish login remains usable above a keyboard at 200% text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.viewInsets = const FakeViewPadding(bottom: 335);
+    addTearDown(tester.view.resetViewInsets);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final programme = ProgrammeController([], _Favourites(), {});
+    addTearDown(programme.dispose);
+    await tester.pumpWidget(
+      _app(
+        MyKpScreen(
+          api: _AccountApi()..expired = true,
+          edition: ConferenceEdition.kp2027,
+          programme: programme,
+          active: true,
+        ),
+        dark: true,
+        locale: const Locale('da'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Log ind p\u00e5 MyKP'), findsOneWidget);
+    expect(find.text('Glemt adgangskoden?'), findsOneWidget);
+
+    for (final key in [
+      'my-kp-password-reset',
+      'my-kp-sign-in',
+      'my-kp-browser-website',
+    ]) {
+      final action = find.byKey(Key(key));
+      await tester.ensureVisible(action);
+      await tester.pumpAndSettle();
+      expect(action.hitTestable(), findsOneWidget);
+      expect(tester.getSize(action).height, greaterThanOrEqualTo(48));
+    }
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('purchase titles get a full line above right-aligned status', (
     tester,
@@ -231,6 +332,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.text('Last updated'), findsOneWidget);
+    expect(find.byTooltip('Refresh My KP'), findsOneWidget);
     final ticket = find.text('Standard Ticket 1 of 3 with a very long name');
     final addon = find.text('Conference book');
     for (final (title, state) in [(ticket, 'Paid'), (addon, 'Unassigned')]) {
@@ -768,11 +871,12 @@ Future<String> _copyQrCard(WidgetTester tester) async {
   }
 }
 
-Widget _app(Widget child, {bool dark = false}) => MaterialApp(
+Widget _app(Widget child, {bool dark = false, Locale? locale}) => MaterialApp(
+  locale: locale,
   theme: ConferenceEdition.kp2027.theme(
     dark ? Brightness.dark : Brightness.light,
   ),
-  localizationsDelegates: AppLocalizations.localizationsDelegates,
+  localizationsDelegates: conferenceLocalizationsDelegates,
   supportedLocales: AppLocalizations.supportedLocales,
   home: Scaffold(body: SafeArea(child: child)),
 );
@@ -780,6 +884,7 @@ Widget _app(Widget child, {bool dark = false}) => MaterialApp(
 class _AccountApi implements ConferenceApi {
   bool expired = false;
   bool unavailable = false;
+  Object? loadFailure;
   final signInAttempts = <(String, String)>[];
   bool longPurchases = false;
 
@@ -787,27 +892,29 @@ class _AccountApi implements ConferenceApi {
   String get programmeSource => 'https://example.test';
 
   @override
-  Future<MyKp?> loadAccount() async => expired
-      ? null
-      : MyKp.fromJson({
-          'profile': {
-            'email': 'alex@example.test',
-            'first_name': 'Alex',
-            'last_name': 'Larsen',
-          },
-          'programme_items': <Object>[],
-          'tickets': [
-            {
-              'name': longPurchases
-                  ? 'Standard Ticket 1 of 3 with a very long name'
-                  : 'Test badge',
-              'participant_name': 'Alex Larsen',
-            },
-          ],
-          'addons': [
-            if (longPurchases) {'name': 'Conference book'},
-          ],
-        });
+  Future<MyKp?> loadAccount() async {
+    if (loadFailure case final failure?) throw failure;
+    if (expired) return null;
+    return MyKp.fromJson({
+      'profile': {
+        'email': 'alex@example.test',
+        'first_name': 'Alex',
+        'last_name': 'Larsen',
+      },
+      'programme_items': <Object>[],
+      'tickets': [
+        {
+          'name': longPurchases
+              ? 'Standard Ticket 1 of 3 with a very long name'
+              : 'Test badge',
+          'participant_name': 'Alex Larsen',
+        },
+      ],
+      'addons': [
+        if (longPurchases) {'name': 'Conference book'},
+      ],
+    });
+  }
 
   @override
   Future<MyKp> signIn(String email, String password) async {

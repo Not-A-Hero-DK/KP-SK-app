@@ -1,3 +1,5 @@
+import '../../app/kp_event_time.dart';
+
 class ProgrammeCategory {
   ProgrammeCategory.fromJson(Map<String, dynamic> json)
     : name = json['name'] as String,
@@ -22,8 +24,8 @@ class ProgrammeSession {
     final start = json['start'] as String;
     final stop = json['stop'] as String;
     return ProgrammeSession(
-      start: DateTime.parse(start),
-      end: DateTime.parse(stop),
+      start: _instant(start),
+      end: _instant(stop),
       location: json['location'] as String,
       localStart: _wallTime(start),
       localEnd: _wallTime(stop),
@@ -52,9 +54,20 @@ class ProgrammeSession {
     return '$wall${offset < 0 ? '-' : '+'}$hours:$minutes';
   }
 
-  // Keep the backend's clock time for display, regardless of device zone.
+  static final _zone = RegExp(r'[Tt ].*?(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$');
+  static final _zoneSuffix = RegExp(r'(?:[zZ]|[+-]\d{2}(?::?\d{2})?)$');
+
+  static DateTime _instant(String value) {
+    if (_zone.hasMatch(value)) return DateTime.parse(value).toUtc();
+    // Legacy timestamps without a timezone are venue clock time, not the
+    // timezone of the phone that happened to parse them.
+    return kpWallTimeToInstant(_wallTime(value));
+  }
+
+  // Keep source wall-clock fields only to support round-tripping cached data.
+  // All display paths convert the authoritative instant to the edition zone.
   static DateTime _wallTime(String value) => DateTime.parse(
-    '${value.replaceFirst(RegExp(r'(Z|[+-]\d{2}:\d{2})$'), '')}Z',
+    '${_zone.hasMatch(value) ? value.replaceFirst(_zoneSuffix, '') : value}Z',
   );
 }
 

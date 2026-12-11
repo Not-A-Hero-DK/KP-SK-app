@@ -61,7 +61,7 @@ void main() {
     },
   );
 
-  testWidgets('area map is separate and never fetches imagery in-app', (
+  testWidgets('all floor plans open without an offline badge or Area Map', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
@@ -85,31 +85,58 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+
+    void expectNoAreaMapOrBadge() {
+      expect(find.byKey(const Key('venue-area-action')), findsNothing);
+      expect(find.text('Area map'), findsNothing);
+      expect(find.text('Satellite'), findsNothing);
+      expect(
+        find.textContaining('Offline map', findRichText: true),
+        findsNothing,
+      );
+      expect(find.byIcon(Icons.offline_pin_outlined), findsNothing);
+    }
+
     expect(find.byType(InteractiveViewer).hitTestable(), findsOneWidget);
-    expect(find.text('Satellite'), findsNothing);
-
-    await tester.tap(find.byKey(const Key('venue-map-basement')));
-    await tester.pumpAndSettle();
-    final action = find.byKey(const Key('venue-area-action'));
-    await tester.scrollUntilVisible(action, 250);
-    await tester.pumpAndSettle();
-    await tester.tap(action);
-    await tester.pumpAndSettle();
-
-    expect(find.byType(InteractiveViewer), findsNothing);
-    expect(
-      find.text('Choose a view to open online in Google Maps.'),
-      findsOneWidget,
-    );
-    expect(find.text('Danhostel Vejen Sport'), findsOneWidget);
+    expectNoAreaMapOrBadge();
+    for (final (selector, label) in [
+      ('basement', 'Basement'),
+      ('hotel', 'Sportshotel Vejen · Ground floor'),
+      ('hotelFirst', 'Sportshotel Vejen · First floor'),
+    ]) {
+      final tile = find.byKey(Key('venue-map-$selector'));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Image>(find.byType(Image)).semanticLabel, label);
+      expectNoAreaMapOrBadge();
+    }
+    expect(requested, [
+      VenueFloor.ground,
+      VenueFloor.basement,
+      VenueFloor.hotelGround,
+      VenueFloor.hotelFirst,
+    ]);
     expect(opened, isEmpty);
-    await tester.tap(find.text('Satellite'));
-    expect(opened.single.host, 'www.google.com');
-    expect(opened.single.queryParameters['basemap'], 'satellite');
-    await tester.pageBack();
+
+    final directions = find.text('Walking directions');
+    await tester.ensureVisible(directions);
+    await tester.tap(directions);
     await tester.pumpAndSettle();
-    expect(tester.widget<Image>(find.byType(Image)).semanticLabel, 'Basement');
-    expect(requested, [VenueFloor.ground, VenueFloor.basement]);
+    expect(opened.single.path, '/maps/dir/');
+    expect(
+      opened.single.queryParameters['destination'],
+      'Sportshotel Vejen, Jacob Gades Allé 1, 6600 Vejen',
+    );
+
+    final hostel = find.byKey(const Key('venue-map-hostel'));
+    await tester.ensureVisible(hostel);
+    await tester.tap(hostel);
+    await tester.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsNothing);
+    expect(find.text('Danhostel Vejen Sport'), findsOneWidget);
+    expectNoAreaMapOrBadge();
+    expect(requested, hasLength(4));
     expect(tester.takeException(), isNull);
   });
 
@@ -137,8 +164,6 @@ void main() {
     final mainVenue = find.byKey(const Key('venue-map-mainVenue'));
     expect(mainVenue.hitTestable(), findsOneWidget);
     expect(find.byType(InteractiveViewer).hitTestable(), findsOneWidget);
-    expect(find.byKey(const Key('campus-open-google-maps')), findsNothing);
-    expect(find.text('Campus overview'), findsNothing);
     final ground = find.byKey(const Key('venue-map-ground'));
     final basement = find.byKey(const Key('venue-map-basement'));
     final hotel = find.byKey(const Key('venue-map-hotel'));
@@ -219,7 +244,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('partial maps remain usable without an offline badge', (
+  testWidgets('a partial map bundle can still show its valid floor', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -233,7 +258,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Available offline'), findsNothing);
     await tester.scrollUntilVisible(find.byType(InteractiveViewer), 240);
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);
@@ -255,7 +279,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Venue & room maps'), findsOneWidget);
-    expect(find.text('Available offline'), findsNothing);
     await tester.scrollUntilVisible(find.byType(InteractiveViewer), 240);
     await tester.pumpAndSettle();
     expect(find.byType(InteractiveViewer), findsOneWidget);

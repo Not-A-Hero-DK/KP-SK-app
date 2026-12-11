@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'kp_event_time.dart';
+
 // Edition colours live here; component roles are derived in theme().
 class ConferenceBrand {
   const ConferenceBrand({
@@ -111,6 +113,7 @@ class ConferenceEdition {
     required this.year,
     this.brand = ConferenceBrand.kp27,
     required this.eventTimeOffset,
+    this.eventTimeZone,
     this.eventStartsOn,
     this.eventEndsBefore,
   });
@@ -118,9 +121,9 @@ class ConferenceEdition {
   static const kp2027 = ConferenceEdition(
     year: 2027,
 
-    // KP27 takes place before Denmark's daylight-saving change.
-    // A live feed should provide a timezone ID for edition-wide conversion.
-    eventTimeOffset: Duration(hours: 1),
+    // KP27 is in CET; other dates still use Danish summer-time rules.
+    eventTimeOffset: kp27EventOffset,
+    eventTimeZone: kp27EventTimeZone,
     eventStartsOn: (month: 3, day: 4),
     eventEndsBefore: (month: 3, day: 8),
   );
@@ -128,6 +131,7 @@ class ConferenceEdition {
   final int year;
   final ConferenceBrand brand;
   final Duration eventTimeOffset;
+  final String? eventTimeZone;
   final ({int month, int day})? eventStartsOn;
   final ({int month, int day})? eventEndsBefore;
 
@@ -140,7 +144,14 @@ class ConferenceEdition {
         local.isBefore(DateTime.utc(year, end.month, end.day));
   }
 
-  DateTime eventTime(DateTime instant) => instant.toUtc().add(eventTimeOffset);
+  /// Conference wall-clock fields for display and day grouping only.
+  /// Keep the original instant for scheduling, sync and calendar exports.
+  DateTime eventTime(DateTime instant) {
+    final zone = eventTimeZone;
+    return zone == null
+        ? instant.toUtc().add(eventTimeOffset)
+        : conferenceWallTime(instant, zone);
+  }
 
   DateTime eventDay(DateTime instant) {
     final time = eventTime(instant);

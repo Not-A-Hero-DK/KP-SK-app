@@ -82,26 +82,39 @@ class _DeskScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return _MoreDetail(
       title: s.guideInformationDeskFaq,
+      trailing: _GuideHeaderLink(
+        source: _faqSource,
+        label: s.guideOfficialFaq,
+        linkKey: const Key('information-desk-faq-link'),
+      ),
       children: [
         _AboutPanel(
           children: [
             Text(s.guideInformationDesk, style: theme.textTheme.titleLarge),
             const SizedBox(height: 8),
-            Text(s.guideDeskIntro, style: theme.textTheme.bodyLarge),
+            const _GuideEmailActions(
+              address: _organiserEmail,
+              emailKey: Key('information-desk-email'),
+              copyKey: Key('information-desk-copy'),
+            ),
             const SizedBox(height: 8),
-            _mailLink(context, _organiserEmail),
+            Text(s.guideDeskIntro, style: theme.textTheme.bodyLarge),
           ],
         ),
         const SizedBox(height: 20),
         Text(s.guideFaqLanguageNote, style: theme.textTheme.bodyMedium),
         const SizedBox(height: 16),
-        _FaqGroup(title: s.guideFaqOnSite, questions: _onSiteFaq),
+        _FaqGroup(
+          title: s.guideFaqOnSite,
+          questions: [
+            (s.venueWifiQuestion, venueWifiDetails(s)),
+            ..._onSiteFaq,
+          ],
+        ),
         const SizedBox(height: 16),
         _FaqGroup(title: s.guideFaqStay, questions: _stayFaq),
         const SizedBox(height: 16),
         _FaqGroup(title: s.guideFaqTickets, questions: _ticketFaq),
-        const SizedBox(height: 16),
-        _externalSource(context, s.guideOfficialFaq, _faqSource),
       ],
     );
   }
@@ -116,16 +129,31 @@ class _OrganisersScreen extends StatelessWidget {
     final theme = Theme.of(context);
     return _MoreDetail(
       title: s.guideOrganisers,
+      trailing: _GuideHeaderLink(
+        source: _contactsSource,
+        label: s.contactWebsite,
+        linkKey: const Key('organizers-website-link'),
+      ),
       children: [
         Text(s.guideOrganisersIntro, style: theme.textTheme.bodyLarge),
         const SizedBox(height: 16),
         _AboutPanel(
           children: [
             Text(s.guideGeneralContact, style: theme.textTheme.titleMedium),
-            _mailLink(context, _organiserEmail),
+            const SizedBox(height: 8),
+            const _GuideEmailActions(
+              address: _organiserEmail,
+              emailKey: Key('organizers-info-email'),
+              copyKey: Key('organizers-info-copy'),
+            ),
+            const SizedBox(height: 12),
             Text(s.guideProgrammeContact, style: theme.textTheme.titleMedium),
-            _mailLink(context, _programmeEmail),
-            _externalSource(context, s.guideOfficialContacts, _contactsSource),
+            const SizedBox(height: 8),
+            const _GuideEmailActions(
+              address: _programmeEmail,
+              emailKey: Key('organizers-content-email'),
+              copyKey: Key('organizers-content-copy'),
+            ),
           ],
         ),
         const SizedBox(height: 20),
@@ -133,38 +161,22 @@ class _OrganisersScreen extends StatelessWidget {
         const SizedBox(height: 8),
         _ExpansionGroup(
           children: [
-            _Credits(
-              title: s.guideBridgeOfficers,
-              records: _bridge,
-              entriesLeadingInset: 0,
-            ),
+            _Credits(title: s.guideBridgeOfficers, records: _bridge),
             _Credits(title: s.guideSectorOfficers, records: _sectorOfficers),
-            _Credits(title: s.guideCrew, records: _crew),
+            ListTile(
+              key: const Key('full-organizer-credits-link'),
+              title: Text(s.guideOfficialOrganisers),
+              leading: const Icon(Icons.open_in_new),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () =>
+                  _launchGuideLink(context, Uri.parse(_organisersSource)),
+            ),
           ],
         ),
-        const SizedBox(height: 16),
-        _externalSource(context, s.guideOfficialOrganisers, _organisersSource),
       ],
     );
   }
 }
-
-Widget _mailLink(BuildContext context, String address) => _LinkLine(
-  label: address,
-  uri: Uri(scheme: 'mailto', path: address),
-  copyLabel: AppLocalizations.of(context)!.guideCopyEmail,
-  copyValue: address,
-);
-
-Widget _externalSource(BuildContext context, String label, String source) =>
-    Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: TextButton.icon(
-        onPressed: () => _launchGuideLink(context, Uri.parse(source)),
-        icon: const Icon(Icons.open_in_new, size: 16),
-        label: Text(label),
-      ),
-    );
 
 class _MoreSectionHeading extends StatelessWidget {
   const _MoreSectionHeading(this.title);
@@ -211,26 +223,16 @@ class _FaqGroup extends StatelessWidget {
 }
 
 class _Credits extends StatelessWidget {
-  const _Credits({
-    required this.title,
-    required this.records,
-    this.entriesLeadingInset = 16,
-  });
+  const _Credits({required this.title, required this.records});
 
   final String title;
   final List<(String, String)> records;
-  final double entriesLeadingInset;
 
   @override
   Widget build(BuildContext context) => ExpansionTile(
     title: Text(title, style: Theme.of(context).textTheme.titleMedium),
     expandedCrossAxisAlignment: CrossAxisAlignment.start,
-    childrenPadding: EdgeInsetsDirectional.fromSTEB(
-      entriesLeadingInset,
-      0,
-      16,
-      4,
-    ),
+    childrenPadding: const EdgeInsetsDirectional.fromSTEB(0, 0, 16, 4),
     children: [
       for (final (heading, details) in records)
         Padding(
@@ -282,16 +284,21 @@ class _ExpansionGroup extends StatelessWidget {
 }
 
 class _MoreDetail extends StatelessWidget {
-  const _MoreDetail({required this.title, required this.children});
+  const _MoreDetail({
+    required this.title,
+    required this.children,
+    this.trailing,
+  });
 
   final String title;
   final List<Widget> children;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Column(
       children: [
-        GuidePageHeader(title: title),
+        GuidePageHeader(title: title, trailing: trailing),
         Expanded(
           child: SafeArea(
             top: false,

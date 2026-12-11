@@ -4,33 +4,30 @@ from version import release_info
 
 
 class ReleaseVersionTest(unittest.TestCase):
-    def test_bootstrap_uses_the_pubspec_without_a_github_release(self):
+    def test_artifact_only_uses_the_current_build_without_store_upload(self):
         self.assertEqual(
-            release_info("version: 1.2.3-beta.2+46\n", None, False),
-            {"version": "1.2.3", "build": "1", "channel": "build-only"},
+            release_info("version: 1.0.0+6\n", None, False),
+            {"version": "1.0.0", "build": "6", "channel": "build-only"},
         )
 
-    def test_stable_and_prerelease_use_store_compatible_versions(self):
+    def test_regular_release_targets_production(self):
         self.assertEqual(
-            release_info("version: 1.2.3+45\n", "v1.2.3", False),
-            {"version": "1.2.3", "build": "45", "channel": "production"},
-        )
-        self.assertEqual(
-            release_info("version: 1.2.3-beta.2+46\n", "v1.2.3-beta.2", True),
-            {"version": "1.2.3", "build": "46", "channel": "beta"},
+            release_info("version: 1.0.0+6\n", "v1.0.0", False),
+            {"version": "1.0.0", "build": "6", "channel": "production"},
         )
 
     def test_invalid_release_metadata_fails_before_store_access(self):
-        for version, tag, beta in [
-            ("1.2.3+45", "v1.2.4", False),
-            ("1.2.3-beta.2+46", "v1.2.3-beta.2", False),
-            ("1.2.3+46", "v1.2.3", True),
-            ("1.2.3+0", "v1.2.3", False),
-            ("1.2.3+2100000001", "v1.2.3", False),
+        for version, tag, prerelease in [
+            ("1.0.0+6", "v1.0.1", False),
+            ("1.0.0+6", "v1.0.0", True),
+            ("1.0.0-beta.1+6", "v1.0.0-beta.1", True),
+            ("1.0.0-beta.1+6", None, False),
+            ("1.0.0+0", "v1.0.0", False),
+            ("1.0.0+2100000001", "v1.0.0", False),
         ]:
-            with self.subTest(version=version, tag=tag, beta=beta):
+            with self.subTest(version=version, tag=tag, prerelease=prerelease):
                 with self.assertRaises(ValueError):
-                    release_info(f"version: {version}\n", tag, beta)
+                    release_info(f"version: {version}\n", tag, prerelease)
 
 
 if __name__ == "__main__":

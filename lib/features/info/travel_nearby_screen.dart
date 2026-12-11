@@ -95,13 +95,13 @@ class _TravelNearbyScreen extends StatelessWidget {
             if (booksBySms) ...[
               (Icons.credit_card, 'Visa'),
               (Icons.credit_card, 'Mastercard'),
-              (Icons.contactless_outlined, 'Apple Pay'),
-              (Icons.contactless_outlined, 'Google Pay'),
             ] else ...[
               (Icons.credit_card, s.travelPaymentCard),
               (Icons.credit_card, 'Visa/Dankort'),
               (Icons.smartphone_outlined, 'MobilePay'),
             ],
+            (Icons.contactless_outlined, 'Apple Pay'),
+            (Icons.contactless_outlined, 'Google Pay'),
             (Icons.payments_outlined, s.travelPaymentCash),
           ],
           unavailable: booksBySms ? s.travelNoMobilePay : null,
@@ -133,10 +133,12 @@ class _TravelNearbyScreen extends StatelessWidget {
       String name,
       String address, {
       required int walkingMetres,
+      IconData? categoryIcon,
     }) => _TravelCard(
       walkingMetres: walkingMetres,
       id: id,
       name: name,
+      categoryIcon: categoryIcon,
       address: address,
       actions: [directions(name, address)],
     );
@@ -152,6 +154,7 @@ class _TravelNearbyScreen extends StatelessWidget {
       walkingMetres: walkingMetres,
       id: id,
       name: name,
+      categoryIcon: Icons.local_pizza_outlined,
       address: address,
       number: number,
       actions: [
@@ -219,7 +222,6 @@ class _TravelNearbyScreen extends StatelessWidget {
         const SizedBox(height: 20),
         _TravelSection(
           title: s.travelFoodGroceries,
-          caption: s.travelWalkingDistanceOrigin,
           icon: Icons.shopping_basket_outlined,
           children: [
             pizza(
@@ -243,19 +245,20 @@ class _TravelNearbyScreen extends StatelessWidget {
               'REMA 1000',
               'Askovvej 2A, 6600 Vejen',
               walkingMetres: 1400,
+              categoryIcon: Icons.shopping_basket_outlined,
             ),
             place(
               'netto',
               'Netto Centerarkaden',
               'Fr. D. 7s Gade 30, 6600 Vejen',
               walkingMetres: 2400,
+              categoryIcon: Icons.shopping_basket_outlined,
             ),
           ],
         ),
         const SizedBox(height: 20),
         _TravelSection(
           title: s.travelCharging,
-          caption: s.travelWalkingDistanceOrigin,
           icon: Icons.ev_station_outlined,
           children: [
             place(
@@ -294,13 +297,11 @@ class _TravelSection extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
-    this.caption,
   });
 
   final String title;
   final IconData icon;
   final List<Widget> children;
-  final String? caption;
 
   @override
   Widget build(BuildContext context) {
@@ -337,16 +338,6 @@ class _TravelSection extends StatelessWidget {
             ),
           ),
         ),
-        if (caption case final text?)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(top: 6, start: 4, end: 4),
-            child: Text(
-              text,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: c.onSurfaceVariant,
-              ),
-            ),
-          ),
         for (final child in children) ...[const SizedBox(height: 8), child],
       ],
     );
@@ -357,6 +348,7 @@ class _TravelCard extends StatelessWidget {
   const _TravelCard({
     required this.id,
     this.name,
+    this.categoryIcon,
     this.address,
     this.walkingMetres,
     this.number,
@@ -367,6 +359,7 @@ class _TravelCard extends StatelessWidget {
 
   final String id;
   final String? name;
+  final IconData? categoryIcon;
   final String? address;
   final int? walkingMetres;
   final String? number;
@@ -382,7 +375,24 @@ class _TravelCard extends StatelessWidget {
         if (name case final title?) ...[
           Semantics(
             header: true,
-            child: Text(title, style: theme.textTheme.titleMedium),
+            child: Row(
+              children: [
+                if (categoryIcon case final icon?) ...[
+                  ExcludeSemantics(
+                    child: Icon(
+                      icon,
+                      key: Key('travel-$id-category'),
+                      size: 20,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(title, style: theme.textTheme.titleMedium),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 4),
         ],

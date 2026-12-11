@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../app/edition.dart';
 import '../backend/api_models.dart';
 import '../programme/programme.dart';
 
@@ -79,10 +80,12 @@ class ProgrammeReminderScheduler {
   ProgrammeReminderScheduler({
     ProgrammeReminderDriver? driver,
     DateTime Function()? now,
+    this.edition = ConferenceEdition.kp2027,
   }) : _driver = driver ?? _PlatformProgrammeReminderDriver(),
        _now = now ?? DateTime.now;
 
   final ProgrammeReminderDriver _driver;
+  final ConferenceEdition edition;
   final DateTime Function() _now;
   Future<void> _queue = Future.value();
 
@@ -240,7 +243,7 @@ class ProgrammeReminderScheduler {
           key: key,
           trigger: trigger,
           title: title,
-          wallTime: session.localStart ?? start.toLocal(),
+          wallTime: edition.eventTime(start),
           room: room,
           starred: !account || (previous?.starred ?? false),
           registered: account || (previous?.registered ?? false),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:intl/intl.dart';
+import 'package:flutter/rendering.dart' show RenderStack;
+import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/conference_page_header.dart';
@@ -9,6 +10,7 @@ import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
 import '../programme/programme.dart';
 import '../programme/programme_screen.dart';
+import '../venue/venue_wifi.dart';
 import 'today_announcements.dart';
 import 'today_news_card.dart';
 
@@ -45,6 +47,7 @@ typedef _Slot = ({Activity activity, ProgrammeSession session});
 class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
   bool _suspended = false;
   Timer? _timer;
+  String? _selectedNewsId;
 
   @override
   void initState() {
@@ -205,16 +208,60 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
       clock.format(followingLocalHour.subtract(const Duration(minutes: 1))),
     ].join('–');
 
-    final currentAnnouncement = widget.announcements
-        .where((item) => !widget.dismissedNewsIds.contains('feed:${item.id}'))
-        .firstOrNull;
     final welcomeId = 'welcome:kp-${edition.year}:v1';
-    final newsId = currentAnnouncement != null
-        ? 'feed:${currentAnnouncement.id}'
-        : widget.onAboutApp != null &&
-              !widget.dismissedNewsIds.contains(welcomeId)
-        ? welcomeId
-        : null;
+    final wifiId = 'venue-wifi:kp-${edition.year}:v1';
+    final remoteWelcomeId = 'kp${edition.year % 100}-app-note-v1';
+    final remoteWifiId = 'kp${edition.year % 100}-venue-wifi-v1';
+    final language = Localizations.localeOf(context).languageCode;
+    final remoteWelcome = widget.announcements
+        .where((item) => item.id == remoteWelcomeId)
+        .firstOrNull;
+    final remoteWifi = widget.announcements
+        .where((item) => item.id == remoteWifiId)
+        .firstOrNull;
+    final news = [
+      for (final item in widget.announcements)
+        if (item.id != remoteWelcomeId && item.id != remoteWifiId)
+          (
+            id: 'feed:${item.id}',
+            label: strings.todayNewsLabel,
+            title: item.titleFor(language),
+            body: item.bodyFor(language),
+          ),
+      if (widget.onAboutApp != null || remoteWelcome != null)
+        (
+          id: welcomeId,
+          label: strings.todayWelcomeLabel,
+          title: remoteWelcome?.titleFor(language) ?? strings.todayWelcomeTitle,
+          body: remoteWelcome?.bodyFor(language) ?? strings.todayWelcomeBody,
+        ),
+      if (edition.year == 2027)
+        (
+          id: wifiId,
+          label: strings.todayNewsLabel,
+          title: remoteWifi?.titleFor(language) ?? strings.venueWifiTitle,
+          body: remoteWifi?.bodyFor(language) ?? venueWifiDetails(strings),
+        ),
+    ].where((item) => !widget.dismissedNewsIds.contains(item.id)).toList();
+    final index = news.indexWhere((item) => item.id == _selectedNewsId);
+    final selected = index < 0 ? 0 : index;
+    void move(int delta) {
+      final next = selected + delta;
+      if (next >= 0 && next < news.length) {
+        setState(() {
+          _selectedNewsId = news[next].id;
+        });
+      }
+    }
+
+    void dismiss(String id) {
+      // Prefer the next card at this position, or the preceding one at the end.
+      final remaining = news.where((item) => item.id != id).toList();
+      _selectedNewsId = selected == 0 || remaining.isEmpty
+          ? null
+          : remaining[selected.clamp(0, remaining.length - 1)].id;
+      widget.onDismissNews?.call(id);
+    }
 
     return ListView(
       key: const Key('today-scroll'),
@@ -239,26 +286,47 @@ class _TodayScreenState extends State<TodayScreen> with WidgetsBindingObserver {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (newsId != null) ...[
-                TodayNewsCard(
-                  key: ValueKey(newsId),
-                  brand: edition.brand,
-                  label: currentAnnouncement == null
-                      ? strings.todayWelcomeLabel
-                      : strings.todayNewsLabel,
-                  title:
-                      currentAnnouncement?.title ?? strings.todayWelcomeTitle,
-                  body: currentAnnouncement?.body ?? strings.todayWelcomeBody,
-                  closeLabel: strings.todayDismissNews,
-                  onDismiss: widget.onDismissNews == null
-                      ? null
-                      : () => widget.onDismissNews!(newsId),
-                  actionLabel: currentAnnouncement == null
-                      ? strings.guideAbout
-                      : null,
-                  onAction: currentAnnouncement == null
-                      ? widget.onAboutApp
-                      : null,
+              if (news.isNotEmpty) ...[
+                _TodayNewsCarousel(
+                  index: selected,
+                  count: news.length,
+                  onMove: move,
+                  buildCard: (cardIndex, navigate) {
+                    final card = news[cardIndex];
+                    return TodayNewsCard(
+                      key: ValueKey(card.id),
+                      brand: edition.brand,
+                      icon: card.id == wifiId
+                          ? Icons.wifi
+                          : Icons.rocket_launch_outlined,
+                      label: card.label,
+                      title: card.title,
+                      body: card.body,
+                      closeLabel: card.id == wifiId
+                          ? strings.venueWifiDismiss
+                          : strings.todayDismissNews,
+                      dismissKey: Key(
+                        card.id == wifiId
+                            ? 'today-dismiss-wifi'
+                            : 'today-dismiss-news',
+                      ),
+                      onDismiss: widget.onDismissNews == null
+                          ? null
+                          : () => dismiss(card.id),
+                      actionLabel: card.id == welcomeId
+                          ? strings.guideAbout
+                          : null,
+                      onAction: card.id == welcomeId ? widget.onAboutApp : null,
+                      navigation: _NewsNavigation(
+                        index: cardIndex,
+                        count: news.length,
+                        previous: cardIndex > 0 ? () => navigate(-1) : null,
+                        next: cardIndex + 1 < news.length
+                            ? () => navigate(1)
+                            : null,
+                      ),
+                    );
+                  },
                 ),
                 const SizedBox(height: 20),
               ],
@@ -491,6 +559,259 @@ class _TodayNotice extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _TodayNewsCarousel extends StatefulWidget {
+  const _TodayNewsCarousel({
+    required this.index,
+    required this.count,
+    required this.onMove,
+    required this.buildCard,
+  });
+
+  final int index, count;
+  final ValueChanged<int> onMove;
+  final Widget Function(int index, ValueChanged<int> navigate) buildCard;
+
+  @override
+  State<_TodayNewsCarousel> createState() => _TodayNewsCarouselState();
+}
+
+class _TodayNewsCarouselState extends State<_TodayNewsCarousel>
+    with SingleTickerProviderStateMixin {
+  // A positive value means the next card is being revealed.
+  late final _position = AnimationController(
+    vsync: this,
+    lowerBound: -1,
+    upperBound: 1,
+    value: 0,
+  );
+  bool _settling = false;
+
+  bool _canMove(int delta) =>
+      widget.index + delta >= 0 && widget.index + delta < widget.count;
+
+  Future<void> _settle(int delta) async {
+    if (_settling) return;
+    if (!_canMove(delta)) delta = 0;
+    if (delta == 0 && _position.value == 0) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _position.value = 0;
+      if (delta != 0) widget.onMove(delta);
+      return;
+    }
+    _settling = true;
+    final startIndex = widget.index;
+    await _position.animateTo(
+      delta.toDouble(),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+    _settling = false;
+    _position.value = 0;
+    if (delta != 0 && widget.index == startIndex && _canMove(delta)) {
+      widget.onMove(delta);
+    }
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: widget.count < 2
+              ? null
+              : (details) {
+                  if (_settling || width <= 0) return;
+                  final next =
+                      _position.value - details.delta.dx * direction / width;
+                  final min = _canMove(-1) ? -1.0 : 0.0;
+                  final max = _canMove(1) ? 1.0 : 0.0;
+                  _position.value = next.clamp(min, max);
+                },
+          onHorizontalDragEnd: widget.count < 2
+              ? null
+              : (details) {
+                  final velocity = -(details.primaryVelocity ?? 0) * direction;
+                  final drag = _position.value;
+                  final delta = velocity.abs() >= 350
+                      ? velocity.sign.toInt()
+                      : drag.abs() >= .25
+                      ? drag.sign.toInt()
+                      : 0;
+                  unawaited(_settle(delta));
+                },
+          onHorizontalDragCancel: widget.count < 2
+              ? null
+              : () => unawaited(_settle(0)),
+          child: AnimatedBuilder(
+            animation: _position,
+            builder: (context, _) {
+              final position = reducedMotion ? 0.0 : _position.value;
+              final delta = position.sign.toInt();
+              return ClipRect(
+                key: const Key('today-news-viewport'),
+                child: _NewsCardTrack(
+                  progress: position.abs(),
+                  children: [
+                    FractionalTranslation(
+                      translation: Offset(-position * direction, 0),
+                      child: widget.buildCard(
+                        widget.index,
+                        (delta) => unawaited(_settle(delta)),
+                      ),
+                    ),
+                    if (delta != 0 && _canMove(delta))
+                      Positioned(
+                        top: 0,
+                        width: width,
+                        left: (delta - position) * direction * width,
+                        child: IgnorePointer(
+                          child: ExcludeSemantics(
+                            child: widget.buildCard(
+                              widget.index + delta,
+                              (_) {},
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Both cards keep their natural height; the clipped viewport interpolates
+/// between them using the same progress as the horizontal movement.
+class _NewsCardTrack extends Stack {
+  const _NewsCardTrack({required this.progress, required super.children})
+    : super(alignment: Alignment.topLeft, clipBehavior: Clip.none);
+
+  final double progress;
+
+  @override
+  _RenderNewsCardTrack createRenderObject(BuildContext context) =>
+      _RenderNewsCardTrack(progress);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderNewsCardTrack renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.progress = progress;
+  }
+}
+
+class _RenderNewsCardTrack extends RenderStack {
+  _RenderNewsCardTrack(this._progress)
+    : super(alignment: Alignment.topLeft, clipBehavior: Clip.none);
+
+  double _progress;
+
+  set progress(double value) {
+    if (_progress == value) return;
+    _progress = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    // The incoming card is positioned with an explicit width and top, so its
+    // natural height and the children's offsets don't depend on the clip.
+    super.performLayout();
+    if (childCount < 2) return;
+    final from = size.height;
+    final to = lastChild!.size.height;
+    size = constraints.constrain(
+      Size(size.width, from + (to - from) * _progress),
+    );
+  }
+}
+
+class _NewsNavigation extends StatelessWidget {
+  const _NewsNavigation({
+    required this.index,
+    required this.count,
+    this.previous,
+    this.next,
+  });
+
+  final int index, count;
+  final VoidCallback? previous, next;
+
+  @override
+  Widget build(BuildContext context) {
+    final material = MaterialLocalizations.of(context);
+    final color = Theme.of(context).colorScheme.onSurface;
+    final ltr = Directionality.of(context) == TextDirection.ltr;
+    return Row(
+      key: const Key('today-news-navigation'),
+      children: [
+        if (count > 1)
+          IconButton(
+            key: const Key('today-news-previous'),
+            tooltip: material.previousPageTooltip,
+            onPressed: previous,
+            icon: Icon(
+              ltr ? Icons.chevron_left : Icons.chevron_right,
+              color: previous == null ? null : color,
+            ),
+          ),
+        Expanded(
+          child: Semantics(
+            liveRegion: true,
+            label: '${index + 1} / $count',
+            child: ExcludeSemantics(
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    Container(
+                      key: ValueKey('today-news-dot-$i'),
+                      width: i == index ? 16 : 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: i == index ? color : color.withValues(alpha: .4),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (count > 1)
+          IconButton(
+            key: const Key('today-news-next'),
+            tooltip: material.nextPageTooltip,
+            onPressed: next,
+            icon: Icon(
+              ltr ? Icons.chevron_right : Icons.chevron_left,
+              color: next == null ? null : color,
+            ),
+          ),
+      ],
     );
   }
 }

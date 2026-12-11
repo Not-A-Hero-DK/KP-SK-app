@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:kp_sk_app/app/edition.dart';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
@@ -133,7 +135,8 @@ void main() {
 
     await checkTab('Program', 'Program');
     expect(tester.getTopLeft(inHeader('Last updated')).dy, todayTitle.dy);
-    await checkTab('My KP', 'Sign in');
+    await checkTab('My KP', 'My KP');
+    expect(find.text('MyKP Login'), findsOneWidget);
     await checkTab('Book', 'Conference Book');
     expect(inHeader('Digital edition'), findsNothing);
     expect(inHeader('EPUB preview'), findsNothing);
@@ -202,6 +205,21 @@ void main() {
     await openSettings();
     final increase = find.byKey(const Key('app-text-size-increase'));
     await scrollTo(increase);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    expect(find.text('Preview · approx. 100%'), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<Text>(find.textContaining('Preview · approx.'))
+          .map((widget) => widget.data),
+      ['Preview · approx. 160%'],
+    );
+    expect(prefs.value.appTextPercent, isNull);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
+    expect(find.text('Preview · approx. 100%'), findsOneWidget);
+    await scrollTo(increase);
     await tester.tap(increase);
     await tester.pumpAndSettle();
     expect(prefs.value.appTextPercent, 115);
@@ -210,6 +228,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.value.appTextPercent, 130);
     expect(MediaQuery.textScalerOf(tester.element(increase)).scale(20), 26);
+    expect(find.text('Preview · approx. 130%'), findsOneWidget);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    await tester.pumpAndSettle();
+    await scrollTo(increase);
+    expect(MediaQuery.textScalerOf(tester.element(increase)).scale(20), 32);
+    expect(
+      tester
+          .widgetList<Text>(find.textContaining('Preview · approx.'))
+          .map((widget) => widget.data),
+      ['Preview · approx. 160%'],
+    );
+    expect(prefs.value.appTextPercent, 130);
+    tester.platformDispatcher.textScaleFactorTestValue = 1;
+    await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
@@ -482,6 +514,55 @@ void main() {
       expect(find.byType(TextFormField), findsNothing);
     },
   );
+
+  testWidgets('program search matches descriptions without bypassing filters', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(430, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _start(tester, _MemoryStore());
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Program'));
+    await tester.pumpAndSettle();
+    final search = find.byType(TextField);
+    final first = find.text('Designing hopeful worlds');
+    final second = find.text('Making space for newcomers');
+    Future<void> query(String text) async {
+      await tester.enterText(search, text);
+      await tester.pumpAndSettle();
+    }
+
+    await query('LANTERN siGnal');
+    expect(first, findsOneWidget);
+    expect(second, findsNothing);
+    await query('hopeful');
+    expect(first, findsOneWidget); // Title and description match only once.
+    await query('newcomers');
+    expect(second, findsOneWidget); // No description; title still works.
+    await query('Workshop');
+    expect(second, findsOneWidget); // Existing format match.
+    await query('Design');
+    expect(first, findsOneWidget);
+    expect(second, findsOneWidget); // Existing area match.
+    await query('not present');
+    expect(first, findsNothing);
+    expect(second, findsNothing);
+
+    await query('lantern signal');
+    expect(first, findsOneWidget);
+    await tester.tap(find.byKey(const Key('programme-filter-button')));
+    await tester.pumpAndSettle();
+    final picker = find.byKey(const Key('programme-rooms-picker'));
+    await tester.ensureVisible(picker);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Room B'));
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Apply filters'));
+    await tester.pumpAndSettle();
+    expect(first, findsNothing);
+    expect(second, findsNothing);
+  });
 
   testWidgets('saved activities survive a fresh launch and flag a clash', (
     tester,
@@ -875,6 +956,53 @@ void main() {
     expect(credit, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('320dp main headers are compact and MyKP links fit', (
+    tester,
+  ) async {
+    // Match the shipped fonts on the narrow Android screen.
+    await tester.runAsync(() async {
+      final display = FontLoader(StitchType.displayFamily)
+        ..addFont(rootBundle.load('assets/fonts/Exo2.ttf'));
+      final body = FontLoader(StitchType.textFamily)
+        ..addFont(rootBundle.load('assets/fonts/Montserrat.ttf'));
+      await display.load();
+      await body.load();
+    });
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _launch(tester, _MemoryStore());
+
+    final header = find.byType(ConferencePageHeader);
+    for (final tab in ['Today', 'Program', 'My KP', 'Book', 'More']) {
+      await tester.tap(find.widgetWithText(NavigationDestination, tab));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, lessThan(64), reason: tab);
+      if (tab == 'My KP') {
+        final link = find.byKey(const Key('my-kp-browser-website'));
+        final nav = find.byType(NavigationBar);
+        expect(link.hitTestable(), findsOneWidget);
+        final scroll = find.ancestor(
+          of: link,
+          matching: find.byType(Scrollable),
+        );
+        expect(
+          tester.state<ScrollableState>(scroll).position.maxScrollExtent,
+          0,
+        );
+        expect(
+          tester.getBottomLeft(link).dy,
+          lessThan(tester.getTopLeft(nav).dy),
+        );
+        final title = tester.getRect(
+          find.descendant(of: header, matching: find.text('My KP')),
+        );
+        final bar = tester.getRect(header);
+        expect(title.top - bar.top, closeTo(bar.bottom - title.bottom, 0.1));
+      }
+    }
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Future<void> _start(WidgetTester tester, SavedActivitiesStore store) async {
@@ -898,7 +1026,7 @@ class _ProgrammeBackend implements ConferenceApi {
       ProgrammeItem.fromJson({
         'id': id,
         'name': title,
-        'description': 'A test-only programme entry.',
+        'description': id == 1 ? 'Hopeful worlds use a lantern signal.' : '',
         'area': {'name': 'Design'},
         'format': {'name': format},
         'sessions': [

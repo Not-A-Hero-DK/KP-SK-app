@@ -1,8 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/features/book/book_screen.dart';
+import 'package:kp_sk_app/features/book/book_cover_cache.dart';
+import 'package:kp_sk_app/features/book/book_cover_store_stub.dart';
+import 'package:kp_sk_app/features/book/book_download_policy.dart';
 import 'package:kp_sk_app/features/settings/settings_screen.dart';
 import 'package:kp_sk_app/l10n/conference_localizations.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'support/book_fixture.dart';
 
 void main() {
   testWidgets('Danish 320 dp Settings keeps text controls usable at 200%', (
@@ -140,10 +145,17 @@ void main() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       await tester.pumpWidget(
-        const MaterialApp(
+        MaterialApp(
           localizationsDelegates: conferenceLocalizationsDelegates,
-          supportedLocales: [Locale('en')],
-          home: Scaffold(body: BookScreen(preview: true)),
+          supportedLocales: const [Locale('en')],
+          home: Scaffold(
+            body: BookScreen(
+              updates: savedFixtureBookUpdates(),
+              covers: BookCoverCache(store: createBookCoverStore()),
+              checkDownloadConnection: () async =>
+                  BookDownloadConnection.offline,
+            ),
+          ),
         ),
       );
       await tester.runAsync(() async {
