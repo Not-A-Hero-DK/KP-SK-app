@@ -4,11 +4,6 @@ on:
   release:
     types: [published]
   workflow_dispatch:
-    inputs:
-      build_ios:
-        description: Also build a signed iOS IPA without uploading to Apple
-        type: boolean
-        default: false
   pull_request:
     paths:
       - .github/workflows/mobile-release.yml
@@ -133,9 +128,6 @@ jobs:
 
   build-ios:
     name: Build signed iOS IPA
-    if: >-
-      (github.event_name == 'release' && vars.IOS_STORE_RELEASES_ENABLED == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.build_ios)
     needs: [prepare, quality]
     runs-on: macos-26
     environment: ios-signing
@@ -198,7 +190,7 @@ jobs:
 
   publish-ios:
     name: Stage App Store production build
-    if: github.event_name == 'release' && needs.prepare.outputs.channel == 'production' && vars.IOS_STORE_RELEASES_ENABLED == 'true'
+    if: github.event_name == 'release' && needs.prepare.outputs.channel == 'production'
     needs: [prepare, build-ios]
     runs-on: macos-26
     environment: app-store
