@@ -82,7 +82,9 @@ void main() {
       findsOneWidget,
     );
 
-    entries = [_activity(2, initial.title, [('2027-03-04', 'Wrong room')])];
+    entries = [
+      _activity(2, initial.title, [('2027-03-04', 'Wrong room')]),
+    ];
     published = true;
     await controller.refresh();
     await tester.pumpAndSettle();
