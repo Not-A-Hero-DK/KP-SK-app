@@ -239,6 +239,7 @@
   "programmeFilterRooms": "Room",
   "programmeRefreshHeading": "Could not refresh program",
   "programmeUnavailableHeading": "Program unavailable",
+  "programmeActivityUnavailable": "This activity is no longer available in the published program.",
   "programmeOverlapHeading": "Time overlap in My Schedule",
   "programmeOverlapBody": "Some saved activities happen at the same time. Review their sessions before deciding which to attend.",
   "nothingSavedHeading": "Nothing saved yet",

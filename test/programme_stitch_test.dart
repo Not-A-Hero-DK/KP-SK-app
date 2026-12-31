@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/features/backend/api_models.dart';
+import 'package:kp_sk_app/features/calendar/calendar_export.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/programme/programme_screen.dart';
 import 'package:kp_sk_app/l10n/conference_localizations.dart';
@@ -14,6 +15,123 @@ import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('open public detail follows successful programme refreshes', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final initial = _activity(1, 'Moving session', [
+      ('2027-03-04', 'Old room'),
+    ]);
+    final moved = _activity(
+      1,
+      'Moving session',
+      [('2027-03-04', 'New room')],
+      startClock: '12:00',
+      endClock: '13:30',
+    );
+    var entries = [initial];
+    var fail = false;
+    var published = true;
+    final controller = ProgrammeController(
+      entries,
+      _MemoryStore(),
+      {initial.id},
+      refreshProgramme: () async {
+        if (fail) throw StateError('offline');
+        return entries;
+      },
+      publicationStatus: () => published,
+    );
+    addTearDown(controller.dispose);
+    await _mount(tester, controller);
+    await tester.tap(find.text(initial.title));
+    await tester.pumpAndSettle();
+    expect(find.text('Old room'), findsOneWidget);
+
+    entries = [moved];
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Old room'), findsNothing);
+    expect(find.text('New room'), findsOneWidget);
+    final export = tester.widget<CalendarExportButton>(
+      find.byType(CalendarExportButton),
+    );
+    expect(export.activity.id, initial.id);
+    expect(export.session!.start, moved.sessions.single.start);
+
+    fail = true;
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('New room'), findsOneWidget);
+    expect(
+      find.text('Could not refresh the program. Showing the saved copy.'),
+      findsOneWidget,
+    );
+    expect(find.text('Try again'), findsOneWidget);
+    expect(controller.isSaved(initial), isTrue);
+
+    fail = false;
+    published = false;
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('New room'), findsNothing);
+    expect(find.byType(CalendarExportButton), findsNothing);
+    expect(
+      find.text('The schedule has not been published yet.'),
+      findsOneWidget,
+    );
+
+    entries = [
+      _activity(2, initial.title, [('2027-03-04', 'Wrong room')]),
+    ];
+    published = true;
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Wrong room'), findsNothing);
+    expect(find.byKey(const Key('programme-detail-hero')), findsNothing);
+    expect(
+      find.text(
+        'This activity is no longer available in the published program.',
+      ),
+      findsOneWidget,
+    );
+    expect(controller.isSaved(initial), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('registered details never substitute other public sessions', (
+    tester,
+  ) async {
+    final registered = _activity(1, 'Registered workshop', [
+      ('2027-03-04', 'Allocated room'),
+    ]);
+    final public = _activity(1, 'Registered workshop', [
+      ('2027-03-04', 'Allocated room'),
+      ('2027-03-05', 'Other room'),
+    ]);
+    final controller = ProgrammeController(
+      [public],
+      _MemoryStore(),
+      {},
+      refreshProgramme: () async => [public],
+    );
+    addTearDown(controller.dispose);
+    await _mount(tester, controller);
+    openActivityDetails(
+      tester.element(find.byType(ProgrammeScreen)),
+      registered,
+      ConferenceEdition.kp2027,
+      controller,
+      followPublicProgramme: false,
+    );
+    await tester.pumpAndSettle();
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Allocated room'), findsOneWidget);
+    expect(find.text('Other room'), findsNothing);
+  });
+
   testWidgets('reports real timetable visibility without saving fallbacks', (
     tester,
   ) async {

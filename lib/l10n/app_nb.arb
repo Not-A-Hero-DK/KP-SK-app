@@ -168,6 +168,7 @@
   "programmeFilterRooms": "Rom",
   "programmeRefreshHeading": "Kunne ikke oppdatere programmet",
   "programmeUnavailableHeading": "Programmet er ikke tilgjengelig",
+  "programmeActivityUnavailable": "Denne aktiviteten er ikke lenger tilgjengelig i det publiserte programmet.",
   "programmeOverlapHeading": "Aktiviteter i Mitt program overlapper",
   "programmeOverlapBody": "Noen av aktivitetene du har lagret, går samtidig. Se over tidspunktene før du velger hva du vil delta på.",
   "nothingSavedHeading": "Ingenting lagret ennå",

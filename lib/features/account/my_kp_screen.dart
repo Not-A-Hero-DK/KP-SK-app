@@ -604,6 +604,7 @@ class _MyKpScreenState extends State<MyKpScreen> {
         Activity.fromProgrammeItem(item, widget.api.programmeSource),
         widget.edition,
         widget.programme,
+        followPublicProgramme: false,
       ),
     );
   }

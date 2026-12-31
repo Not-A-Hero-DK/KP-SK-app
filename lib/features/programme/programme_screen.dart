@@ -3992,24 +3992,60 @@ class _ActivityDetails extends StatelessWidget {
     required this.activity,
     required this.edition,
     required this.controller,
+    required this.followPublicProgramme,
   });
 
   final Activity activity;
   final ConferenceEdition edition;
   final ProgrammeController controller;
+  final bool followPublicProgramme;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) =>
-        _buildAtWidth(context, constraints.maxWidth),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, child) {
+      // The public detail follows the full source-qualified activity ID.
+      // An account registration may contain only its allocated sessions;
+      // never substitute the public activity's other sessions for those.
+      final current = followPublicProgramme
+          ? controller.activities
+                .where((item) => item.id == activity.id)
+                .firstOrNull
+          : activity;
+      if (current == null ||
+          (followPublicProgramme && !current.programmeItem.approved)) {
+        final strings = AppLocalizations.of(context)!;
+        return Scaffold(
+          appBar: AppBar(title: Text(strings.programme)),
+          body: SafeArea(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _ProgrammeCallout(
+                  title: strings.programmeActivityUnavailable,
+                  icon: Icons.event_busy_outlined,
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      return LayoutBuilder(
+        builder: (context, constraints) =>
+            _buildAtWidth(context, constraints.maxWidth, current),
+      );
+    },
   );
 
-  Widget _buildAtWidth(BuildContext context, double width) {
+  Widget _buildAtWidth(BuildContext context, double width, Activity activity) {
     final strings = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final colours = theme.colorScheme;
     final date = DateFormat('EEE d MMM', strings.localeName);
-    final locations = activity.sessions;
+    final locations =
+        followPublicProgramme && controller.schedulePublished == false
+        ? const <ProgrammeSession>[]
+        : activity.sessions;
     final canExport =
         activity.programmeItem.approved &&
         controller.schedulePublished != false;
@@ -4100,6 +4136,15 @@ class _ActivityDetails extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 32),
               children: [
+                if (followPublicProgramme && controller.loadFailed)
+                  _ProgrammeCallout(
+                    title: strings.cachedProgrammeRefreshFailed,
+                    icon: Icons.cloud_off_outlined,
+                    action: OutlinedButton(
+                      onPressed: controller.refresh,
+                      child: Text(strings.retry),
+                    ),
+                  ),
                 _ProgrammeDetailPanel(
                   key: const Key('programme-detail-hero'),
                   fill: colours.surfaceContainerHigh,
@@ -4187,6 +4232,12 @@ class _ActivityDetails extends StatelessWidget {
                                 if (canExport && canExportSession(session)) ...[
                                   const SizedBox(height: 8),
                                   CalendarExportButton(
+                                    key: ValueKey((
+                                      activity.id,
+                                      session.start,
+                                      session.end,
+                                      session.location,
+                                    )),
                                     activity: activity,
                                     session: session,
                                     edition: edition,
@@ -4312,14 +4363,16 @@ void openActivityDetails(
   BuildContext context,
   Activity activity,
   ConferenceEdition edition,
-  ProgrammeController controller,
-) {
+  ProgrammeController controller, {
+  bool followPublicProgramme = true,
+}) {
   Navigator.of(context).push<void>(
     MaterialPageRoute(
       builder: (context) => _ActivityDetails(
         activity: activity,
         edition: edition,
         controller: controller,
+        followPublicProgramme: followPublicProgramme,
       ),
     ),
   );

@@ -168,6 +168,7 @@
   "programmeFilterRooms": "Tila",
   "programmeRefreshHeading": "Ohjelmaa ei voitu päivittää",
   "programmeUnavailableHeading": "Ohjelma ei ole käytettävissä",
+  "programmeActivityUnavailable": "Tämä ohjelmanumero ei ole enää saatavilla julkaistussa ohjelmassa.",
   "programmeOverlapHeading": "Päällekkäisyys omassa aikataulussa",
   "programmeOverlapBody": "Osa tallentamistasi ohjelmanumeroista on samaan aikaan. Tarkista niiden ajat ennen kuin päätät, mihin osallistut.",
   "nothingSavedHeading": "Ei vielä tallennettuja ohjelmanumeroita",
