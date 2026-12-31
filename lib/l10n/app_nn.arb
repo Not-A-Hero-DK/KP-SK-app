@@ -168,6 +168,7 @@
   "programmeFilterRooms": "Rom",
   "programmeRefreshHeading": "Kunne ikkje oppdatere programmet",
   "programmeUnavailableHeading": "Programmet er ikkje tilgjengeleg",
+  "programmeActivityUnavailable": "Denne aktiviteten er ikkje lenger tilgjengeleg i det publiserte programmet.",
   "programmeOverlapHeading": "Overlappande aktivitetar i timeplanen min",
   "programmeOverlapBody": "Nokre lagra aktivitetar går føre seg samstundes. Sjå gjennom øktene før du vel kva du vil vere med på.",
   "nothingSavedHeading": "Ingenting lagra enno",

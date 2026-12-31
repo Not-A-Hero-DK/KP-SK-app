@@ -168,6 +168,7 @@
   "programmeFilterRooms": "Rum",
   "programmeRefreshHeading": "Det gick inte att uppdatera programmet",
   "programmeUnavailableHeading": "Programmet är inte tillgängligt",
+  "programmeActivityUnavailable": "Den här aktiviteten finns inte längre i det publicerade programmet.",
   "programmeOverlapHeading": "Tidskrock i Mitt schema",
   "programmeOverlapBody": "Några sparade programinslag pågår samtidigt. Kontrollera tiderna innan du bestämmer vad du vill gå på.",
   "nothingSavedHeading": "Inget sparat än",

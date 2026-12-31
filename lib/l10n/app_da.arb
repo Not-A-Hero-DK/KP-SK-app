@@ -168,6 +168,7 @@
   "programmeFilterRooms": "Lokale",
   "programmeRefreshHeading": "Kunne ikke opdatere programmet",
   "programmeUnavailableHeading": "Programmet er ikke tilgængeligt",
+  "programmeActivityUnavailable": "Denne aktivitet er ikke længere tilgængelig i det offentliggjorte program.",
   "programmeOverlapHeading": "Aktiviteter overlapper i Mit program",
   "programmeOverlapBody": "Nogle af dine gemte aktiviteter foregår samtidig. Tjek tiderne, før du vælger, hvad du vil deltage i.",
   "nothingSavedHeading": "Intet gemt endnu",
