@@ -540,5 +540,7 @@
   "appFeedbackRateLimited": "Liian monta lähetystä. Odota hetki ennen uutta yritystä.",
   "programmeStatusUpcoming": "Tulossa",
   "programmeStatusInProgress": "Käynnissä",
-  "programmeStatusEnded": "Päättynyt"
+  "programmeStatusEnded": "Päättynyt",
+  "programmeOfflineError": "Olet offline-tilassa. Muodosta internetyhteys ladataksesi ohjelman.",
+  "programmeServiceError": "Ohjelmapalvelu ei ole tilapäisesti käytettävissä. Yritä myöhemmin uudelleen."
 }

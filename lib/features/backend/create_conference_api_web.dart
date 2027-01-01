@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import 'api_models.dart';
 import 'conference_api.dart';
+import 'programme_load_failure.dart';
 
 Future<ConferenceApi?> createConferenceApi() async {
   const enabled = bool.fromEnvironment('KP_WEB_LIVE');
@@ -41,7 +42,14 @@ class BrowserConferenceApi
 
   @override
   Future<List<ProgrammeItem>> loadProgramme() async {
-    final response = await _request(_programmePath, public: true);
+    final response = await requestPublicProgramme(
+      () => _request(_programmePath, public: true),
+    );
+    if (_at(response, _programmePath) &&
+        response.status >= 500 &&
+        response.status < 600) {
+      throw ProgrammeLoadFailure.service;
+    }
     _expect(response, _programmePath);
     final items = List<ProgrammeItem>.unmodifiable(
       parseProgramme(jsonDecode(await _body(response)))

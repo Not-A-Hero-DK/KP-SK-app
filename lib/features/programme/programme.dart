@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../backend/api_models.dart';
+import '../backend/programme_load_failure.dart';
 import 'saved_activities_store.dart';
 
 export 'saved_activities_store.dart';
@@ -50,7 +53,7 @@ class ProgrammeController extends ChangeNotifier {
   bool _saving = false;
   bool _disposed = false;
   bool _loading = false;
-  bool _loadFailed = false;
+  ProgrammeLoadFailure? _loadFailure;
   DateTime? _lastOnlineRefreshAt;
   DateTime? _lastRefreshAttemptAt;
   final DateTime? Function()? cacheTimestamp;
@@ -68,7 +71,8 @@ class ProgrammeController extends ChangeNotifier {
   List<Activity> get activities => _activities;
   bool get isLive => _refreshProgramme != null;
   bool get loading => _loading;
-  bool get loadFailed => _loadFailed;
+  bool get loadFailed => _loadFailure != null;
+  ProgrammeLoadFailure? get loadFailure => _loadFailure;
   bool get saving => _saving;
   bool isSaved(Activity activity) => _saved.contains(activity.id);
 
@@ -77,13 +81,17 @@ class ProgrammeController extends ChangeNotifier {
     if (load == null || _loading || _disposed) return;
     _lastRefreshAttemptAt = DateTime.now().toUtc();
     _loading = true;
-    _loadFailed = false;
+    _loadFailure = null;
     notifyListeners();
     try {
       _activities = await load();
       _lastOnlineRefreshAt = DateTime.now().toUtc();
+    } on ProgrammeLoadFailure catch (failure) {
+      _loadFailure = failure;
+    } on TimeoutException {
+      _loadFailure = ProgrammeLoadFailure.timeout;
     } catch (_) {
-      _loadFailed = true;
+      _loadFailure = ProgrammeLoadFailure.unknown;
     } finally {
       _loading = false;
       if (!_disposed) notifyListeners();

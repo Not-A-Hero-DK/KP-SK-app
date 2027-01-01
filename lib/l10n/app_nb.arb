@@ -540,5 +540,7 @@
   "appFeedbackRateLimited": "Det er sendt for mange meldinger. Vent litt før du prøver igjen.",
   "programmeStatusUpcoming": "Kommende",
   "programmeStatusInProgress": "Pågår",
-  "programmeStatusEnded": "Avsluttet"
+  "programmeStatusEnded": "Avsluttet",
+  "programmeOfflineError": "Du er frakoblet. Koble til internett for å laste inn programmet.",
+  "programmeServiceError": "Programtjenesten er midlertidig utilgjengelig. Prøv igjen senere."
 }

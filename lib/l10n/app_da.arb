@@ -540,5 +540,7 @@
   "appFeedbackRateLimited": "Der er sendt for mange beskeder. Vent lidt, før du prøver igen.",
   "programmeStatusUpcoming": "Kommende",
   "programmeStatusInProgress": "I gang",
-  "programmeStatusEnded": "Afsluttet"
+  "programmeStatusEnded": "Afsluttet",
+  "programmeOfflineError": "Du er offline. Forbind til internettet for at hente programmet.",
+  "programmeServiceError": "Programmet kan ikke hentes lige nu. Prøv igen senere."
 }

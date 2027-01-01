@@ -799,5 +799,7 @@
   "appFeedbackRateLimited": "Too many submissions. Wait a little before trying again.",
   "programmeStatusUpcoming": "Upcoming",
   "programmeStatusInProgress": "In progress",
-  "programmeStatusEnded": "Ended"
+  "programmeStatusEnded": "Ended",
+  "programmeOfflineError": "You're offline. Connect to the internet to load the program.",
+  "programmeServiceError": "The program service is temporarily unavailable. Try again later."
 }
