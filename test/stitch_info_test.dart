@@ -447,10 +447,7 @@ void main() {
     await tester.tap(website);
     await tester.pumpAndSettle();
     expect(opened, ['https://notahero.dk/apps/knudepunkt']);
-    expect(
-      find.text('Kunne ikke åbne linket på denne enhed.'),
-      findsOneWidget,
-    );
+    expect(find.text('Kunne ikke åbne linket på denne enhed.'), findsOneWidget);
     expect(website.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
