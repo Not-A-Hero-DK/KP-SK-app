@@ -1,11 +1,14 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/conference_app.dart';
+import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/app/guide_header_style.dart';
 import 'package:kp_sk_app/features/contacts/contact_share_screen.dart';
 import 'package:kp_sk_app/features/contacts/saved_contacts_screen.dart';
+import 'package:kp_sk_app/features/info/information_screen.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/venue/venue_maps_screen.dart';
+import 'package:kp_sk_app/l10n/generated/app_localizations.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -361,6 +364,11 @@ void main() {
 
       await _openInfo(tester);
       await _openAbout(tester);
+      final website = find.byKey(const Key('about-app-website'));
+      expect(find.byTooltip('Open app website'), findsOneWidget);
+      expect(opened, isEmpty);
+      await _tap(tester, website);
+      expect(opened, ['https://notahero.dk/apps/knudepunkt']);
       final version = find.text('Version 2.1.0+24');
       final title = tester.getTopLeft(find.text('Knudepunkt App'));
       final rocket = tester.getRect(find.byIcon(Icons.rocket_launch_outlined));
@@ -391,6 +399,7 @@ void main() {
       expect(button.style?.backgroundColor?.resolve({})?.a, 1);
       await _tap(tester, email);
       expect(opened, [
+        'https://notahero.dk/apps/knudepunkt',
         'mailto:app@notahero.dk?subject=Feedback%20to%20Knud.app',
       ]);
       expect(copied, isEmpty);
@@ -398,6 +407,53 @@ void main() {
       expect(find.text('App feedback'), findsOneWidget);
     },
   );
+
+  testWidgets('About website failure is recoverable at 320px and 200% text', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final opened = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      expect(call.method, 'launch');
+      expect(call.arguments['useWebView'], isFalse);
+      opened.add(call.arguments['url'] as String);
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('da'),
+        theme: ConferenceEdition.kp2027.theme(
+          Brightness.light,
+          colourBlind: false,
+        ),
+        home: const AboutConferenceScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final website = find.byKey(const Key('about-app-website'));
+    expect(find.byTooltip('Åbn appens hjemmeside'), findsOneWidget);
+    expect(website.hitTestable(), findsOneWidget);
+    expect(tester.getSize(website).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(website).height, greaterThanOrEqualTo(48));
+    expect(opened, isEmpty);
+    await tester.tap(website);
+    await tester.pumpAndSettle();
+    expect(opened, ['https://notahero.dk/apps/knudepunkt']);
+    expect(
+      find.text('Kunne ikke åbne linket på denne enhed.'),
+      findsOneWidget,
+    );
+    expect(website.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('downloaded files are managed from Settings, not More', (
     tester,
