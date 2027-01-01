@@ -254,7 +254,21 @@ class _AboutConferenceScreenState extends State<AboutConferenceScreen> {
     final theme = Theme.of(context);
     final c = theme.colorScheme;
     return Scaffold(
-      appBar: guideAppBar(context, title: Text(s.guideAbout)),
+      appBar: guideAppBar(
+        context,
+        title: Text(s.guideAbout),
+        actions: [
+          IconButton(
+            key: const Key('about-app-website'),
+            tooltip: s.guideAppWebsite,
+            onPressed: () => _launchGuideLink(
+              context,
+              Uri.https('notahero.dk', '/apps/knudepunkt'),
+            ),
+            icon: const Icon(Icons.open_in_new),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
