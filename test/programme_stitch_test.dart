@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/app/edition.dart';
 import 'package:kp_sk_app/features/backend/api_models.dart';
+import 'package:kp_sk_app/features/backend/programme_load_failure.dart';
 import 'package:kp_sk_app/features/calendar/calendar_export.dart';
 import 'package:kp_sk_app/features/programme/programme.dart';
 import 'package:kp_sk_app/features/programme/programme_screen.dart';
@@ -1304,6 +1305,133 @@ void main() {
     expect(find.text('Could not refresh program'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     expect(find.text('No published program items yet'), findsNothing);
+  });
+
+  for (final (
+        locale,
+        width,
+        scale,
+        offline,
+        service,
+        timeout,
+        retry,
+        unpublished,
+      )
+      in [
+        (
+          const Locale('en'),
+          360.0,
+          1.0,
+          "You're offline. Connect to the internet to load the program.",
+          'The program service is temporarily unavailable. Try again later.',
+          'The request took too long. Try again.',
+          'Try again',
+          'The schedule has not been published yet.',
+        ),
+        (
+          const Locale('da'),
+          320.0,
+          2.0,
+          'Du er offline. Forbind til internettet for at hente programmet.',
+          'Programmet kan ikke hentes lige nu. Prøv igen senere.',
+          'Anmodningen tog for lang tid. Prøv igen.',
+          'Prøv igen',
+          'Programtiderne er ikke offentliggjort endnu.',
+        ),
+      ]) {
+    testWidgets(
+      'no-cache recovery distinguishes connection, server and timeout in ${locale.languageCode}',
+      (tester) async {
+        await tester.binding.setSurfaceSize(Size(width, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        var attempts = 0;
+        bool? published;
+        final controller = ProgrammeController(
+          [],
+          _MemoryStore(),
+          {},
+          refreshProgramme: () async {
+            switch (attempts++) {
+              case 0:
+                throw ProgrammeLoadFailure.offline;
+              case 1:
+                throw ProgrammeLoadFailure.service;
+              case 2:
+                throw TimeoutException('synthetic timeout');
+              default:
+                published = false;
+                return [];
+            }
+          },
+          publicationStatus: () => published,
+        );
+        addTearDown(controller.dispose);
+        await controller.refresh();
+        await _mount(tester, controller, locale: locale, textScale: scale);
+        for (final message in [offline, service, timeout]) {
+          expect(find.text(message), findsOneWidget);
+          expect(find.text(unpublished), findsNothing);
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(tester.takeException(), isNull);
+          final action = find.widgetWithText(OutlinedButton, retry);
+          await tester.ensureVisible(action);
+          await tester.pumpAndSettle();
+          expect(action.hitTestable(), findsOneWidget);
+          await tester.tap(action);
+          await tester.pumpAndSettle();
+          expect(find.text(message), findsNothing);
+        }
+        expect(controller.loadFailed, isFalse);
+        expect(find.text(unpublished), findsOneWidget);
+        expect(find.text(retry), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('failed background refresh retains cached content and search', (
+    tester,
+  ) async {
+    final entries = [
+      _activity(1, 'Cached fixture', [('2027-03-04', 'Hall B')]),
+      _activity(2, 'Filtered fixture', [('2027-03-05', 'Room Vega')]),
+    ];
+    var attempts = 0;
+    final controller = ProgrammeController(
+      entries,
+      _MemoryStore(),
+      {},
+      refreshProgramme: () async {
+        if (attempts++ < 2) throw ProgrammeLoadFailure.offline;
+        return entries;
+      },
+    );
+    addTearDown(controller.dispose);
+    await _mount(tester, controller);
+    await tester.enterText(find.byType(TextField), 'Cached fixture');
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await controller.refresh();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Could not refresh the program. Showing the saved copy.'),
+        findsOneWidget,
+      );
+      expect(find.text('Cached fixture'), findsWidgets);
+      expect(find.text('Filtered fixture'), findsNothing);
+      expect(find.byType(AlertDialog), findsNothing);
+    }
+    final retry = find.widgetWithText(TextButton, 'Try again');
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Could not refresh the program. Showing the saved copy.'),
+      findsNothing,
+    );
+    expect(find.text('Cached fixture'), findsWidgets);
+    expect(find.text('Filtered fixture'), findsNothing);
+    expect(controller.loadFailed, isFalse);
   });
 
   testWidgets('320dp program update uses one line for weekday and time', (

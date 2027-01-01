@@ -540,5 +540,7 @@
   "appFeedbackRateLimited": "För många inskickade meddelanden. Vänta lite innan du försöker igen.",
   "programmeStatusUpcoming": "Kommande",
   "programmeStatusInProgress": "Pågår",
-  "programmeStatusEnded": "Avslutat"
+  "programmeStatusEnded": "Avslutat",
+  "programmeOfflineError": "Du är offline. Anslut till internet för att läsa in programmet.",
+  "programmeServiceError": "Programtjänsten är tillfälligt otillgänglig. Försök igen senare."
 }

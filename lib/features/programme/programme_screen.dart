@@ -12,6 +12,7 @@ import '../../app/conference_page_header.dart';
 import '../../app/edition.dart';
 import '../../l10n/generated/app_localizations.dart';
 import '../backend/api_models.dart';
+import '../backend/programme_load_failure.dart';
 import '../calendar/calendar_event.dart';
 import '../calendar/calendar_export.dart';
 import 'programme.dart';
@@ -929,8 +930,15 @@ class _ProgrammeScreenState extends State<ProgrammeScreen>
         else
           _ProgrammeCallout(
             title: strings.programmeRefreshHeading,
-            body: strings.liveProgrammeError,
-            icon: Icons.error_outline,
+            body: switch (controller.loadFailure) {
+              ProgrammeLoadFailure.offline => strings.programmeOfflineError,
+              ProgrammeLoadFailure.service => strings.programmeServiceError,
+              ProgrammeLoadFailure.timeout => strings.kpRequestTimedOut,
+              _ => strings.liveProgrammeError,
+            },
+            icon: controller.loadFailure == ProgrammeLoadFailure.offline
+                ? Icons.cloud_off_outlined
+                : Icons.error_outline,
             tone: _ProgrammeTone.error,
             action: OutlinedButton(
               onPressed: controller.refresh,

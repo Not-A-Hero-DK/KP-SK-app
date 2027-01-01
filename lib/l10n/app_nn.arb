@@ -540,5 +540,7 @@
   "appFeedbackRateLimited": "Det er sendt for mange meldingar. Vent litt før du prøver igjen.",
   "programmeStatusUpcoming": "Komande",
   "programmeStatusInProgress": "Pågår",
-  "programmeStatusEnded": "Avslutta"
+  "programmeStatusEnded": "Avslutta",
+  "programmeOfflineError": "Du er fråkopla. Kople til internett for å laste inn programmet.",
+  "programmeServiceError": "Programtenesta er mellombels utilgjengeleg. Prøv igjen seinare."
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'api_models.dart';
 import 'conference_api.dart';
+import 'programme_load_failure.dart';
 import 'public_programme_file_cache.dart';
 
 abstract interface class SessionStore {
@@ -52,7 +53,12 @@ class NativeConferenceApi
 
   @override
   Future<List<ProgrammeItem>> loadProgramme() async {
-    final response = await _request(_programmePath, authenticated: false);
+    final response = await requestPublicProgramme(
+      () => _request(_programmePath, authenticated: false),
+    );
+    if (response.status >= 500 && response.status < 600) {
+      throw ProgrammeLoadFailure.service;
+    }
     _expect(response, HttpStatus.ok);
     final items = List<ProgrammeItem>.unmodifiable(
       parseProgramme(jsonDecode(response.body)).where((item) => item.approved),

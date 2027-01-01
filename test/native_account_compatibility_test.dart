@@ -4,8 +4,43 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kp_sk_app/features/backend/conference_api.dart';
 import 'package:kp_sk_app/features/backend/native_conference_api.dart';
+import 'package:kp_sk_app/features/backend/programme_load_failure.dart';
 
 void main() {
+  test('public programme distinguishes 503, permission denial and unpublished success', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final statuses = [
+      HttpStatus.serviceUnavailable,
+      HttpStatus.forbidden,
+      HttpStatus.ok,
+    ];
+    final paths = <String>[];
+    server.listen((request) async {
+      paths.add(request.uri.path);
+      expect(request.method, 'GET');
+      expect(request.cookies, isEmpty);
+      request.response.statusCode = statuses.removeAt(0);
+      request.response.headers.set('x-kp-schedule-published', 'false');
+      request.response.write('[]');
+      await request.response.close();
+    });
+    final api = NativeConferenceApi(
+      Uri.parse('http://127.0.0.1:${server.port}'),
+      _MemorySession(),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.loadProgramme(),
+      throwsA(ProgrammeLoadFailure.service),
+    );
+    await expectLater(api.loadProgramme(), throwsA(isA<HttpException>()));
+    expect(api.schedulePublished, isNull);
+    expect(await api.loadProgramme(), isEmpty);
+    expect(api.schedulePublished, isFalse);
+    expect(paths, List.filled(3, '/api/v1/programme/'));
+  });
+
   test('a server without the app API never receives a password', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
